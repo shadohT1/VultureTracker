@@ -733,7 +733,7 @@ class TestTablatureEntryPage(TablaturePageBase, unittest.TestCase):
             self.assertFalse(state.error, state.error)
             before = (folder / 'song.yaml').read_bytes()
             page.evaluate("tab('tab')")
-            self.settled(page, 'SCORE.view?.native')  # the panel is on screen before its score has loaded
+            self.settled(page, 'SCORE.view?.native')
             page.evaluate("""SCORE.editor.setSelection({order:0,pattern:'verse',track:'guitar',voice:0,at:[3,2],string:1});
                 SCORE.editor.enterPitch(66)""")
             self.settled(page, "SCORE.view.score.patterns.verse.beats[1].notes.length===0")

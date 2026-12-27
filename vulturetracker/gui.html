@@ -1812,6 +1812,7 @@ function scoreRefresh(){if(SCORE.pending)return SCORE.pending.then(()=>scoreRefr
   if(SCORE.key===key)return Promise.resolve();SCORE.fetching=true;
   SCORE.pending=(async()=>{
   try{if(!SCORE.editor){if(!SCORE.loading)SCORE.loading=(async()=>{await scoreScript('/web/alphaTab.min.js');await scoreScript('/web/engine-core.js');await scoreScript('/web/tablature.js');
+      $('tab-editor').style.visibility='hidden';  // until its first score is in: a voice chosen before that would be lost
       SCORE.editor=VultureTab.mount($('tab-editor'),{commit:scoreCommit,command:scoreCommand,undo:patUndo,refresh:scoreRefresh,
         trackChanged:id=>{if($('part-sound-track').value!==id)partSoundSelected()},
         followAllowed:()=>!EDIT&&!EDQ.n&&!document.querySelector('dialog[open]'),
@@ -1833,12 +1834,12 @@ function scoreRefresh(){if(SCORE.pending)return SCORE.pending.then(()=>scoreRefr
           setTimeout(()=>keys.forEach(key=>lvNoteOff(key)),p.notes?500:180)}})})();await SCORE.loading}
     const view=await (SCORE.key?.startsWith(prefix)?Promise.resolve({...SCORE.view}):fetch('/api/score').then(r=>r.json()));if(view.error)throw new Error(view.error);
     if(key!==S.song.path+'|'+S.version.hash+'|'+CUR.o)return;
-    view.song=S.song.path;view.order=order;view.pattern=view.orders[order];SCORE.view=view;SCORE.key=key;SCORE.editor.update(view);partSoundsRender();
+    view.song=S.song.path;view.order=order;view.pattern=view.orders[order];SCORE.view=view;SCORE.key=key;$('tab-editor').style.visibility='';SCORE.editor.update(view);partSoundsRender();
     if(order===CUR.o){
       if(CUR.score?.occurrence&&CUR.score.occurrence!==view.score?.order_ids?.[CUR.o])CUR.score=null;
       SCORE.editor.setSelection({...CUR.score,order:CUR.o,row:CUR.score?.row??CUR.row,ch:CUR.ch,pattern:view.pattern});
     }
-  }catch(e){SCORE.loading=null;EDQ.err=String(e);if(!SCORE.editor)$('tab-editor').textContent=String(e)}finally{SCORE.fetching=false;SCORE.pending=null}})();return SCORE.pending}
+  }catch(e){SCORE.loading=null;EDQ.err=String(e);$('tab-editor').style.visibility='';if(!SCORE.editor)$('tab-editor').textContent=String(e)}finally{SCORE.fetching=false;SCORE.pending=null}})();return SCORE.pending}
 function partSoundsRender(){const v=SCORE.view,f=S.song.facts;$('part-sounds').hidden=!v?.native;if(!v?.native)return;const track=$('part-sound-track'),old=track.value;track.replaceChildren(...Object.entries(v.score.tracks).map(([id,s])=>new Option(s.name||id,id)));if(v.score.tracks[old])track.value=old;const sounds=f.instruments?.length?f.instruments.map((name,i)=>({num:i+1,name})):f.samples;$('part-sound-instrument').replaceChildren(...sounds.map(s=>new Option(`${s.num}: ${s.name}`,s.num)));partSoundSelected()}
 function partSoundSelected(select=false){const part=$('part-sound-track');if(select)SCORE.editor?.selectTrack(part.value);if(SCORE.editor?.track)part.value=SCORE.editor.track;const t=SCORE.view?.score?.tracks[part.value];if(t)$('part-sound-instrument').value=String(t.instrument||1)}
 async function partSoundAssign(){try{const j=await scoreCommit({track:$('part-sound-track').value,instrument:+$('part-sound-instrument').value,replace_overrides:$('part-sound-overrides').checked},SCORE.view?.revision,'score_instrument');$('part-sound-status').textContent=j.report}catch(e){$('part-sound-status').textContent=e.message}}

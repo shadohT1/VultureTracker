@@ -33,6 +33,18 @@ from vulturetracker.wavload import write_wav
 
 @page_fixture.skip_without_playwright
 class TestTablaturePage(TablaturePageBase, unittest.TestCase):
+    def test_editor_appears_with_its_first_score(self):
+        """Not before it: a voice chosen while the score was still loading was lost when the score arrived."""
+        with self.muted_page(NATIVE_SONG) as (page, state, folder):
+            page.evaluate("""()=>{const send=window.fetch,ready=new Promise(done=>{window.scoreReady=done});
+                window.fetch=async(...request)=>{if(request[0]==='/api/score')await ready;return send(...request)}}""")
+            page.evaluate("tab('tab')")
+            page.wait_for_selector('[data-ui=voice]', state='attached')
+            self.assertFalse(page.is_visible('[data-ui=voice]'))
+            page.evaluate('scoreReady()')
+            page.wait_for_selector('[data-ui=voice]')
+            self.assertTrue(page.evaluate('SCORE.view.native'))
+
     def test_tuxguitar_view_preset_preserves_pitch_and_history(self):
         with self.muted_page(api.to_yaml(self.score_view_song()), compact=True, width=1920, height=1040) as (page, state, folder):
             original = (folder/'song.yaml').read_bytes()

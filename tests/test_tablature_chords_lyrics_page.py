@@ -1002,10 +1002,11 @@ class TestTablatureChordsLyricsPage(TablaturePageBase, unittest.TestCase):
             self.assertEqual(first['notes'][0]['velocity'], 95)
             self.assertNotIn('volume', first['notes'][0])
             self.assertEqual(len(list((folder / 'source_samples').glob('*.wav'))), 7)
-            page.evaluate("scoreScript('/web/alphaTab.min.js')")
+            page.wait_for_selector('.vt-tab-grid [data-note=t1_v1_b1_s1]')  # the import opens the TAB tab
             self.capture_engraving(page)
-            page.evaluate("tab('tab');setEdit(true)")
-            page.wait_for_selector('.vt-tab-grid [data-note=t1_v1_b1_s1]')
+            page.evaluate('setEdit(true)')
+            page.select_option('[data-ui=track]', 't1')  # draws the score again, now captured
+            page.wait_for_function('window.tabRendered && tabRenderApi.boundsLookup?.isFinished')
             page.click('.vt-tab-grid [data-note=t1_v1_b1_s1]')
             self.assertEqual(page.input_value('[data-ui=beat-text]'), 'Let it breathe <softly>')
             self.assertEqual(page.input_value('[data-ui=dynamics]'), '95')
