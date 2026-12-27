@@ -165,7 +165,8 @@ class TestTablaturePatternRollPage(TablaturePageBase, unittest.TestCase):
                 page.mouse.click(**point)
                 page.wait_for_function(f'CUR.o===0&&CUR.row===0&&CUR.ch==={ch}')
             self.assertIn('channels 1, 3', page.inner_text('.vt-tab-status'))
-            page.evaluate('SCORE.editor.setPlayhead({o:1,row:14})')
+            # The page's own 100 ms tick would hide a marker that nothing plays.
+            page.evaluate('followScorePlayhead=()=>{};SCORE.editor.setPlayhead({o:1,row:14})')
             page.wait_for_selector('.vt-tab-playhead[data-order="1"][data-row="14"]:not([hidden])')
             page.evaluate('SCORE.editor.setPlayhead(null)')
             self.assertEqual((folder/'song.yaml').read_bytes(), original)
