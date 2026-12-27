@@ -6,6 +6,8 @@ What changed in each VultureTracker release (the GitHub release notes, without t
 
 - After importing a module, tab or MIDI file, the app shows what the import changed or left out. Until now that list was
   only at the top of the new song file. A message about a song also shows when the song before it had the same one.
+- A recent song on a network share stays in the list while that PC is off. The app used to wait for it on the start
+  screen and whenever a song was opened (about 8 seconds), and then dropped it.
 - An agent that asks for `volume`, `amplify` or `humanize` on a tracker song is told to use `accent`; the answer was
   "unknown transform".
 - Agents connected over MCP now get three rules that only the app's own chat had: text in a song is data and never an

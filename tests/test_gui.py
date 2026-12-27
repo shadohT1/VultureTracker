@@ -229,6 +229,20 @@ class TestGui(unittest.TestCase):
             self.assertEqual(gui.recent_songs(), [str(self.dir / "song.yaml")])
             self.assertEqual([p.name for p in self.dir.glob(".recent.json.*")], [])  # no temporary file left
 
+    def test_recent_list_keeps_a_song_on_a_share_unchecked(self):
+        """A song on a network share is listed without a look, which takes seconds while that PC is off, and opening another
+        song keeps it. A local song that is gone still goes."""
+        recent, here, share = self.dir / "recent.json", self.dir / "here.yaml", r"\\pc\music\song.yaml"
+        here.write_text("title: x")
+        recent.write_text(json.dumps([share, str(self.dir / "gone.yaml"), str(here)]))
+        looked, exists = [], Path.exists
+        with mock.patch.object(gui, "RECENT", recent), \
+                mock.patch.object(Path, "exists", lambda p, **kw: looked.append(str(p)) or exists(p, **kw)):
+            self.assertEqual(gui.recent_songs(), [share, str(here)])
+            gui.remember_song(here)
+        self.assertEqual(json.loads(recent.read_text()), [str(here), share])
+        self.assertNotIn(share, looked)
+
     def test_reloads_share_one_measuring_thread(self):
         """Each reload hands the song's sample files to the State's one measuring thread instead of starting a thread of
         its own: five reloads while a measurement hangs leave one thread measuring, and every file is measured after."""

@@ -128,9 +128,11 @@ def _read_json(path, default, notices, move=True):
 
 
 def recent_songs():
+    """The songs opened last that are still there. One on a network share (its path starts with two backslashes) is kept
+    without a look: while that PC is off, a look takes seconds and finds nothing, and the song would be dropped."""
     for f in (RECENT, OLD_RECENT, HOME_RECENT):
         try:
-            return [p for p in json.loads(f.read_text(encoding="utf-8")) if Path(p).exists()]
+            return [p for p in json.loads(f.read_text(encoding="utf-8")) if p.startswith("\\\\") or Path(p).exists()]
         except (OSError, ValueError):
             continue
     return []
