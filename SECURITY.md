@@ -2,12 +2,12 @@
 
 ## Reporting
 
-Report a vulnerability privately through GitHub: on https://github.com/shadoh420/VultureTracker open the Security tab
+Report a vulnerability privately through GitHub: on https://github.com/shadohT1/VultureTracker open the Security tab
 and choose "Report a vulnerability". Do not open a public issue for it.
 
 ## Supported version
 
-The latest release on GitHub ([releases](https://github.com/shadoh420/VultureTracker/releases/latest)) is the only
+The latest release on GitHub ([releases](https://github.com/shadohT1/VultureTracker/releases/latest)) is the only
 supported one; a fix ships as a new release.
 
 ## What the software does with the outside world

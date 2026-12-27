@@ -1126,7 +1126,7 @@ def _requires(ctx, tree):
         ctx.error(line, f"'requires' must be a version like '1.2' (quoted), got {tree['requires']!r}")
     elif _version(text) > _version(__version__):
         ctx.error(line, f"this song needs VultureTracker {tree['requires']} or newer; this is {__version__} "
-                        f"(https://github.com/shadoh420/VultureTracker/releases)")
+                        f"(https://github.com/shadohT1/VultureTracker/releases)")
         return False
     return True
 

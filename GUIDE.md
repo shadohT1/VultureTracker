@@ -57,7 +57,7 @@ band-pass wah/phaser handling, dynamics calibration and controlled listening che
 ### Install from source
 
 ```
-git clone https://github.com/shadoh420/VultureTracker.git
+git clone https://github.com/shadohT1/VultureTracker.git
 cd VultureTracker
 pip install -e ".[all]"
 ```

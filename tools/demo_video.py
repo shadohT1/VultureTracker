@@ -153,7 +153,7 @@ def card_end():
     icon = Image.open(ROOT / "assets" / "vulturetracker.png").convert("RGBA").resize((220, 220), Image.LANCZOS)
     im.paste(icon, (110, 90), icon)
     text(d, (370, 120), "VultureTracker", font(FONTB, 72), INK)
-    text(d, (374, 215), "github.com/shadoh420/VultureTracker", font(FONT, 40), ACC)
+    text(d, (374, 215), "github.com/shadohT1/VultureTracker", font(FONT, 40), ACC)
     text(d, (374, 275), "MIT licensed. Free Windows download: vulturetracker.exe", font(FONT, 28), DIM)
     text(d, (110, 400), "Music: \"Vantage\", made with VultureTracker", font(FONTB, 32), INK)
     lines = [("An original track inspired by \u201cForegone Destruction\u201d by Michiel van den Bos, from the Unreal Tournament (1999)", ACC),

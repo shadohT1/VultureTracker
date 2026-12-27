@@ -112,7 +112,7 @@ Keep copyrighted game audio strictly in ignored `scratch/`, leave `Listen to cur
 
 ## Current release: 1.11.0 published (2026-11-22)
 
-[Release and downloads](https://github.com/shadoh420/VultureTracker/releases/tag/v1.11.0).
+[Release and downloads](https://github.com/shadohT1/VultureTracker/releases/tag/v1.11.0).
 Tag `v1.11.0` points to `f696a3c`. The owner authorized writing the transcription guide, committing, pushing and cutting
 the release.
 
@@ -150,16 +150,16 @@ Verified:
 - Packaged smoke & selfcheck: `python tools/exe_check.py dist/vulturetracker.exe` passed (including `audio transcription`
   and `native score audio`); `dist/vulturetracker-win64.zip` integrity check passed (48 files, 0 corrupt entries, no
   private fixtures).
-- [Tagged clean Windows CI build](https://github.com/shadoh420/VultureTracker/actions/runs/45066403927) passed (`exe` in
+- [Tagged clean Windows CI build](https://github.com/shadohT1/VultureTracker/actions/runs/45066403927) passed (`exe` in
   1m48s, artifact `vulturetracker-v1.11.0` uploaded). Full cross-platform CI (`tests.yml`) triggered on `main`
-  ([run 45066403909](https://github.com/shadoh420/VultureTracker/actions/runs/45066403909)).
+  ([run 45066403909](https://github.com/shadohT1/VultureTracker/actions/runs/45066403909)).
 - Unrelated `Listen to current preview.lnk`, `suite/rift/variants/build.log` and all private audio/experiments in
   `scratch/` were preserved untouched outside git.
 
 ## Previous release: 1.10.0 published (2026-10-29)
 
-[Release and downloads](https://github.com/shadoh420/VultureTracker/releases/tag/v1.10.0).
-[PR #5](https://github.com/shadoh420/VultureTracker/pull/5) is merged (`d2deb5a`).
+[Release and downloads](https://github.com/shadohT1/VultureTracker/releases/tag/v1.10.0).
+[PR #5](https://github.com/shadohT1/VultureTracker/pull/5) is merged (`d2deb5a`).
 Tag `v1.10.0` points to `90a18071bbf1a0a5a6721fba27843cf6293510d0`.
 The owner authorized the merge, release, shorter README and refreshed screenshots.
 
@@ -175,10 +175,10 @@ All three uploaded asset digests match local dist and the published release body
 EXE digest. The selected rollback remains `scratch/tab-package-range-expression`.
 
 Verified:
-- [PR CI](https://github.com/shadoh420/VultureTracker/actions/runs/40817893397): 419 browser cases (3 optional
+- [PR CI](https://github.com/shadohT1/VultureTracker/actions/runs/40817893397): 419 browser cases (3 optional
   skips), plus 1,700 portable cases each on Linux/Python 3.14 (15 skips), Linux/Python 3.10 (17 skips)
   and Windows/Python 3.14 (16 skips), successful. The Windows-only retry reused the successful Linux jobs.
-- [Tagged clean Windows build](https://github.com/shadoh420/VultureTracker/actions/runs/40823015076):
+- [Tagged clean Windows build](https://github.com/shadohT1/VultureTracker/actions/runs/40823015076):
   build, executable smoke, packed selfchecks and artifact upload passed.
 - Final local pinned package: tracker preview has 90 source attacks, 85 noteheads, 4 grouped parts and 8 bars
   across both song-order entries. Correct pitches, marker through the last bar, read-only navigation,
@@ -214,8 +214,8 @@ Unrelated `Listen to current preview.lnk` and `suite/rift/variants/build.log` we
 
 ## Previous release: 1.9.0 published (2026-10-24)
 
-[Release and downloads](https://github.com/shadoh420/VultureTracker/releases/tag/v1.9.0).
-[PR #4](https://github.com/shadoh420/VultureTracker/pull/4) is merged. Tag `v1.9.0` points to
+[Release and downloads](https://github.com/shadohT1/VultureTracker/releases/tag/v1.9.0).
+[PR #4](https://github.com/shadohT1/VultureTracker/pull/4) is merged. Tag `v1.9.0` points to
 `9f19c34584a54c5b3840f961d7ed9de355a38cbc`; local and remote main contain the release.
 The owner authorized merge/publication and requested clean defaults first.
 
@@ -235,10 +235,10 @@ Published asset hashes match local dist and the release body:
 
 Verified:
 
-- [Final PR CI](https://github.com/shadoh420/VultureTracker/actions/runs/40123344055): 414 browser cases
+- [Final PR CI](https://github.com/shadohT1/VultureTracker/actions/runs/40123344055): 414 browser cases
   (3 optional skips), plus 1,699 portable cases on Linux/Python 3.14 (15 skips), Linux/Python 3.10
   (17 skips) and Windows/Python 3.14 (16 skips), all successful.
-- [Tagged clean Windows build](https://github.com/shadoh420/VultureTracker/actions/runs/40126117955):
+- [Tagged clean Windows build](https://github.com/shadohT1/VultureTracker/actions/runs/40126117955):
   build, executable smoke, packed selfchecks and artifact upload passed.
 - Final local package: native/WASM playback, standalone IT, part/empty-voice markers, delayed edits,
   pending-button focus, exact Undo/Redo and packed selfchecks passed. Applicable unchanged compact
@@ -700,7 +700,7 @@ cell diff against a v4 copy. Everything v5 changed came from the notes report (`
   and shows "â†’" for "→" (the notes file went through a PowerShell 5.1 read as ANSI and a write as UTF-8 with BOM;
   0.2.0's body is clean); a corrected body is ready for `gh release edit v0.2.1 --notes-file`, on the user's word.
   Write release notes with Python or the editor as UTF-8 without BOM and check `gh api
-  repos/shadoh420/VultureTracker/releases/tags/vX --jq .body` afterwards.
+  repos/shadohT1/VultureTracker/releases/tags/vX --jq .body` afterwards.
 
 - Instrument panel (2026-09-22 evening, uncommitted, not released; the user's pick of option B over sample effects):
   `gui.py` `voice_of(ins)` / `voice_entry(ins, edit)` translate an instrument line into the panel's params and back

@@ -10,7 +10,7 @@ Replace `<TRACK>` and `<piece>`.
 ---
 
 This is a VultureTracker task (the tracker-music compiler at C:\Users\c\TrackerForge, origin
-github.com/shadoh420/VultureTracker). Read AGENTS.md and suite/HANDOFF.md first. Read GUIDE.md and SONG_FORMAT.md only
+github.com/shadohT1/VultureTracker). Read AGENTS.md and suite/HANDOFF.md first. Read GUIDE.md and SONG_FORMAT.md only
 when you need them.
 
 Goal: an original track that could sit on the Unreal Tournament (1999) soundtrack next to <TRACK>, made the way Rift 2

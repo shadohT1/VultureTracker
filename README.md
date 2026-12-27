@@ -8,7 +8,7 @@ validation before each save.
 
 ## Install
 
-**Windows:** [Download the latest release](https://github.com/shadoh420/VultureTracker/releases/latest),
+**Windows:** [Download the latest release](https://github.com/shadohT1/VultureTracker/releases/latest),
 extract `vulturetracker-win64.zip`, and run `vulturetracker.exe`. Keep `ffmpeg.exe` beside it.
 The app is unsigned; Windows SmartScreen may show an unknown-publisher warning.
 
@@ -52,7 +52,7 @@ acf5587e3e5b8b70f953c04a1beaab1310b5fa04184328f610e37fc882ff0e17
 Python 3.10+; tested on Windows and Linux. Outside Windows, install libopenmpt first.
 
 ```sh
-git clone https://github.com/shadoh420/VultureTracker.git
+git clone https://github.com/shadohT1/VultureTracker.git
 cd VultureTracker
 pip install -e ".[all]"
 python -m vulturetracker gui demo2/iron_relay.yaml
@@ -65,7 +65,7 @@ included in the Windows download. Run `python -m vulturetracker --help` for impo
 
 [User guide](GUIDE.md) · [Audio transcription guide](TRANSCRIPTION.md) · [Song format](SONG_FORMAT.md) · [Sample recipes](SAMPLING.md) ·
 [Score interchange limits](TABLATURE-PARITY.md) · [Changelog](CHANGELOG.md) ·
-[Report a bug](https://github.com/shadoh420/VultureTracker/issues/new/choose)
+[Report a bug](https://github.com/shadohT1/VultureTracker/issues/new/choose)
 
 The app runs locally with no telemetry. If you enable an AI provider, prompts and tool results go to
 that provider. See the [guide](GUIDE.md#gui-choosing-samples-in-context) for settings, saved files and agent setup,
@@ -77,6 +77,6 @@ are in [PROVENANCE.md](PROVENANCE.md) and the sample attribution files.
 
 ## Reporting a problem
 
-Use the [bug form](https://github.com/shadoh420/VultureTracker/issues/new/choose) with your version,
+Use the [bug form](https://github.com/shadohT1/VultureTracker/issues/new/choose) with your version,
 reproduction steps and `%APPDATA%\VultureTracker\vulturetracker.log`. Report security issues privately via
 [SECURITY.md](SECURITY.md).

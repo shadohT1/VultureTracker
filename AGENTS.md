@@ -1,7 +1,7 @@
 # Working on VultureTracker (for people and AI agents)
 
 Read this first. It says what this repository is, what it is not, where things live, and the rules the owner
-(shadoh420) has set. `suite/HANDOFF.md` holds the current state of the music work; this file holds what does not change.
+(shadohT1) has set. `suite/HANDOFF.md` holds the current state of the music work; this file holds what does not change.
 On the owner's PC, `AGENTS.local.md` (untracked, ignored by git) adds what only holds there: the checkout's path, the
 retired remote and its backup branch, the owner's own folders and the UT99 analysis method; read it too when it exists.
 
@@ -9,7 +9,7 @@ retired remote and its backup branch, the owner's own folders and the UT99 analy
 
 - **The project is VultureTracker.** It was called TrackerForge until 2026-09-21, and a checkout's folder may still
   carry that name: the package is `vulturetracker/`, the exe is `dist/vulturetracker.exe`, the remote is
-  https://github.com/shadoh420/VultureTracker. Any "TrackerForge" you meet in paths, notes or old chat is this same
+  https://github.com/shadohT1/VultureTracker. Any "TrackerForge" you meet in paths, notes or old chat is this same
   project; do not rename a checkout's folder (tryout state and recent-song lists hold absolute paths).
 - **Other projects.** A session may be launched from another project's folder and still be asked to work here: then
   work only in this repository's folder, with absolute paths, and apply this repository's rules only, never that

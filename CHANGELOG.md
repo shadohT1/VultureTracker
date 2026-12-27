@@ -985,7 +985,7 @@ Fixes include source-file overwrite protection in CLI tryout; section deletion/r
 
 **Validation:** 230 tests passed; one optional synth test was skipped because Dexed is not installed. Browser and native-window checks passed. The packaged executable loaded the bundled demo, saved a checkpoint, changed and undid beat spacing, measured a simulated 50 ms loopback, and exported IT and MP3 using the companion ffmpeg. Physical-interface latency remains unvalidated; calibrate the actual device/rate/driver combination before recording.
 
-Deferred proposals are tracked in [BACKLOG.md](https://github.com/shadoh420/VultureTracker/blob/v0.7.0/BACKLOG.md).
+Deferred proposals are tracked in [BACKLOG.md](https://github.com/shadohT1/VultureTracker/blob/v0.7.0/BACKLOG.md).
 
 ## 0.6.0 (2026-09-27)
 

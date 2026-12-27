@@ -694,7 +694,7 @@ class State(RenderQueueMixin):
                  "the command finish), then open the song again to edit it.")
     NEWER = ("{names} beside {name} {were} written by a newer VultureTracker, so the song opened read-only: it plays, but "
              "nothing is saved, so that version's files are not written over. Open the song in that version, or update "
-             "this one (https://github.com/shadoh420/VultureTracker/releases).")
+             "this one (https://github.com/shadohT1/VultureTracker/releases).")
 
     def __init__(self, song_path, headless=False, passive=False):
         """`headless` (the command line): no workers, no .tryout cache, no lock, notes left where they are. `passive`:

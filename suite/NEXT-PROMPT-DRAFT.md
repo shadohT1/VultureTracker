@@ -9,7 +9,7 @@ Replace `<piece>`.
 ---
 
 This is a VultureTracker task (the tracker-music compiler at C:\Users\c\TrackerForge, origin
-github.com/shadoh420/VultureTracker; not ArenaPrototype: work only there, with absolute paths). Read AGENTS.md, then
+github.com/shadohT1/VultureTracker; not ArenaPrototype: work only there, with absolute paths). Read AGENTS.md, then
 suite/HANDOFF.md, suite/METHOD-PROPOSAL.md and suite/TRACING-DIAGNOSIS.md. Read GUIDE.md, SONG_FORMAT.md and
 SAMPLING.md only when you need them.
 
