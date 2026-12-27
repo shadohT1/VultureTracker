@@ -369,7 +369,7 @@ class TestTablatureEntryPage(TablaturePageBase, unittest.TestCase):
     def test_piano_refusals_and_captured_targets(self):
         with self.muted_page(api.to_yaml(self.piano_song()), compact=True) as (page, state, folder):
             page.evaluate("tab('tab')")
-            page.wait_for_selector('.vt-piano')
+            self.settled(page, 'SCORE.view?.native')
             before = (folder / 'song.yaml').read_bytes()
             posts = []
             page.on('request', lambda r: posts.append(r.post_data_json) if r.method == 'POST' and urlsplit(r.url).path in ('/api/score','/api/score_command') else None)
@@ -764,7 +764,7 @@ class TestTablatureEntryPage(TablaturePageBase, unittest.TestCase):
             self.assertFalse(state.error, state.error)
             before = (folder / 'song.yaml').read_bytes()
             page.evaluate("tab('tab')")
-            page.wait_for_selector('.vt-piano')
+            self.settled(page, 'SCORE.view?.native')
             page.locator('.vt-piano > summary').click()
             page.evaluate("SCORE.editor.setSelection({order:0,pattern:'verse',row:0,ch:1})")
             page.evaluate("SCORE.editor.enterPitch(64)")

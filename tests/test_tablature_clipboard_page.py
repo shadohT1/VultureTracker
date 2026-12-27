@@ -47,7 +47,7 @@ class TestTablatureClipboardPage(TablaturePageBase, unittest.TestCase):
             before = (folder/'song.yaml').read_bytes()
             original = json.loads(json.dumps(state.song['score']['patterns']['verse']['beats']))
             page.evaluate("tab('tab')")
-            page.wait_for_selector('.vt-piano')
+            self.settled(page, 'SCORE.view?.native')  # the panel is on screen before its score has loaded
             requests, responses = [], []
             page.locator('.vt-tab-inspector > summary').click()
             page.on('request', lambda r: requests.append((urlsplit(r.url).path,r.post_data_json))
