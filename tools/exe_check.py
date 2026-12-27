@@ -1,5 +1,6 @@
 """Validate a built vulturetracker.exe (or the launcher under Python): start it headless on a demo song, wait for
-/api/state and the page, stop it, then run its --selfcheck (every packed module and data file). Exit 1 on any failure.
+/api/state and the page, stop it, then run its --selfcheck (every packed module and data file). An exe that holds a package
+requirements-build.txt does not pin fails too. Exit 1 on any failure.
 
   python tools/exe_check.py dist/vulturetracker.exe
   python tools/exe_check.py --cmd "python tools/exe_entry.py"      # the same checks on the source checkout
@@ -10,6 +11,7 @@ import copy
 import io
 import json
 import os
+import re
 import shlex
 import site
 import socket
@@ -20,6 +22,7 @@ import time
 import urllib.request
 import wave
 from fractions import Fraction
+from importlib.metadata import packages_distributions
 from pathlib import Path
 from urllib.parse import urlencode
 
@@ -1471,6 +1474,31 @@ def headless(cmd, song, timeout, browser=False, gp5_export=False, place=False, f
                 proc.wait(timeout=30)
     return fails
 
+
+def packed_modules(exe):
+    """The Python modules PyInstaller packed into the exe: its module archive and the extension modules beside it."""
+    from PyInstaller.archive.readers import CArchiveReader
+    archive = CArchiveReader(str(exe))
+    return [*archive.open_embedded_archive("PYZ.pyz").toc,
+            *(re.split(r"[\\/.]", name)[0] for name in archive.toc if name.endswith(".pyd"))]
+
+
+def unlisted_packages(modules, owners):
+    """The packages of `modules` that requirements-build.txt does not pin: PyInstaller packs whatever the app can import on
+    the PC that builds it. `owners` is importlib.metadata.packages_distributions(); a module no package claims (pywin32's)
+    is named itself."""
+    def norm(name):
+        return re.sub(r"[-_.]+", "-", name).lower()
+    text = (ROOT / "requirements-build.txt").read_text(encoding="utf-8")
+    pins = {norm(name) for name in re.findall(r"^([A-Za-z0-9_.-]+)==", text, re.M)}
+    out = set()
+    for top in {m.split(".")[0] for m in modules} - sys.stdlib_module_names - {"vulturetracker"}:
+        packages = {norm(name) for name in owners.get(top, ())}
+        if not packages & pins:
+            out |= packages or {top}
+    return sorted(out)
+
+
 def main(argv=None):
     sys.stdout.reconfigure(errors="replace")  # selfcheck lines may carry non-ASCII paths; a cp1252 console must not stop it
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -1545,6 +1573,13 @@ def main(argv=None):
         fails.append(f"--selfcheck exited {r.returncode}" + (f": {r.stderr.strip().splitlines()[-1]}" if r.stderr.strip() else ""))
     if not a.cmd and not (Path(cmd[0]).parent / "ffmpeg.exe").exists():
         fails.append("ffmpeg.exe is not beside the exe (the MP3/OGG/FLAC export needs it)")
+    if not a.cmd:
+        unlisted = unlisted_packages(packed_modules(cmd[0]), packages_distributions())
+        if unlisted:
+            fails.append("packed but not pinned in requirements-build.txt (build where only the pins are installed, or pin "
+                         f"them and credit them in THIRD_PARTY.md): {', '.join(unlisted)}")
+        else:
+            print("ok every packed package is pinned in requirements-build.txt")
     for f in fails:
         print("FAIL " + f)
     print("exe check:", "FAILED" if fails else "passed")

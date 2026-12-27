@@ -1461,10 +1461,17 @@ class TestGui(unittest.TestCase):
             code, _, body = self.fetch(port, "/api/upload?name=dropped%20one.wav", (self.dir / "b.wav").read_bytes())
             self.assertEqual((code, Path(json.loads(body)["path"]).name), (200, "dropped_one.wav"))
             self.assertEqual(self.fetch(port, "/api/upload?name=x.wav", b"not a wav")[0], 400)
-            (self.dir / "m.it").write_bytes(api.compile_song(api.from_yaml(SONG), self.dir)[0])
+            module = bytearray(api.compile_song(api.from_yaml(SONG), self.dir)[0])
+            (self.dir / "m.it").write_bytes(module)
             code, _, body = self.fetch(port, "/api/import", json.dumps({"path": str(self.dir / "m.it")}).encode())
             self.assertEqual((code, Path(json.loads(body)["path"]).name), (200, "m.yaml"))
             self.assertTrue(st.closed)  # S5: the song it replaced stopped its worker
+            self.assertEqual(json.loads(self.fetch(port, "/api/state")[2])["notices"], [])
+            module[0x35] = 12  # IT's MIDI pitch wheel depth, which the import drops with a warning: the page tells it once
+            (self.dir / "m.it").write_bytes(module)
+            self.fetch(port, "/api/import", json.dumps({"path": str(self.dir / "m.it")}).encode())
+            notice, = json.loads(self.fetch(port, "/api/state")[2])["notices"]
+            self.assertRegex(notice, r"^Imported as m-2\.yaml, with these warnings .*\n\n- the MIDI pitch wheel depth \(12 semitones")
         finally:
             stop()
 

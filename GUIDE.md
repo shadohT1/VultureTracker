@@ -2233,7 +2233,7 @@ python tests/fetch_fixtures.py   # optional: downloads OpenMPT's IT test modules
   its MIDI pitch wheel depth and its instruments' MIDI channel, program and bank (all for MIDI output), each with a
   warning. It also reads XM, S3M and 31-sample MOD files (`vulturetracker/modreader.py`,
   told apart by their headers; the app's start screen has IMPORT A MODULE, which writes `name.yaml` and `name_samples/`
-  beside the module and opens it). Each is mapped onto IT the way it plays in libopenmpt, measured against it
+  beside the module, opens it and shows the import's warnings). Each is mapped onto IT the way it plays in libopenmpt, measured against it
   (`tests/test_modimport.py` renders small modules both ways): ProTracker and FastTracker 2 effects to their IT letters,
   notes to IT's C-5 = the sample's c5 speed (MOD samples at the PAL Amiga rate, 8287 Hz), IT's old-effects mode for
   vibrato and tremolo, MOD channels at a quarter and three quarters of the pan, Scream Tracker 3's shared effect memory

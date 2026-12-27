@@ -242,9 +242,11 @@ class TestPage(unittest.TestCase):
                     for _ in range(5):
                         page.keyboard.press("Control+z")
                         settle()
+                    self.assertEqual(len(dialogs), 1)
+                    self.assertIn("song.tryout.json could not be read", dialogs[0])
+                    with page.expect_event("dialog"):  # another song's notice shows even when it reads the same
+                        page.evaluate("S.song.path = 'another song'; refresh()")
                 self.assertEqual(text(), SONG_BLOCK)
-                self.assertEqual(len(dialogs), 1)
-                self.assertIn("song.tryout.json could not be read", dialogs[0])
             finally:
                 srv.shutdown()
                 srv.server_close()

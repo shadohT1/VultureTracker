@@ -1136,6 +1136,7 @@ COMPOSE_ACTIONS = ("accent", "interpolate", "automate", "grow", "shrink", "arp",
 @tool("transform_patterns", "Transform named pattern selections atomically (one undo step), each pattern once even "
       "if repeated in orders. Native scores require revision from read_score/read_pattern; transpose, clear, volume "
       "(0-64), amplify (percent), humanize (amount 1-32, seed) include fractional attacks in the selected row spans. "
+      "volume, amplify and humanize need a native score: on a tracker song use accent. "
       "Named ranges include every written voice in those cells; use edit_score with note IDs for one source head. "
       "Select complete tied chains; transpose preserves the current string or refuses an unplayable fret. "
       "Other native transforms still refuse. Inclusive row bounds; channels are 1-based. transpose clamps real notes to C-0..B-9, "
@@ -1197,6 +1198,9 @@ def transform_patterns(st, a):
             return {"ok": True, "revision": st.text_sha(), "changed": before != st.text_sha(),
                     "summary": "Transformed exact source selections in one undo step"}
         action, groups, seen, skipped = a["action"], [], set(), 0
+        if action in ("volume", "amplify", "humanize"):
+            raise ValueError(f"{action} needs a native score and this is a tracker song: use accent, whose levels [40] set every "
+                             "note's volume to 40, ['80%'] scale each note's own, and a list of percents varies them row by row")
         if action not in ("transpose", "clear", "replace", "groove", "euclid", "chord", "layers", *COMPOSE_ACTIONS):
             raise ValueError("unknown transform")
         notes = []

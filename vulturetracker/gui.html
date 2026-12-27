@@ -850,7 +850,7 @@ function put(id,h){if(shown[id]===h)return;shown[id]=h;const el=$(id),t=el.scrol
 async function act(name,body){const r=await fetch('/api/'+name,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body||{})});const j=await r.json();if(j.error)alert(j.error);await refresh();return j}
 let stateRefreshing=0;
 async function refresh(){stateRefreshing++;try{const j=await (await fetch('/api/state')).json();const had=!!(S&&S.song);
-  if(S?.song?.path!==j.song?.path)resetPlayer();S=j;
+  if(S?.song?.path!==j.song?.path){resetPlayer();NOTICED.clear()}S=j;
   sel=S.candidates?.find(c=>c.path===S.selected_candidate)?.id??null;
   if(!S.song){if(!$('startmodal').classList.contains('on'))renderStart();return}
   if(!had)toggle('start',false);  // only the no-song → song transition closes the start screen; a routine poll never does
@@ -1012,7 +1012,7 @@ function renderRecipe(){const r=S.recipe||{},s=r.slot,j=r.job;$('recipe').style.
   $('rc-msg').textContent=!j?'':busy?'rendering…':j.status==='fetching'?`downloading ${SY[j.need][0]}… ${(j.got/1e6).toFixed(0)}${j.size?' / '+(j.size/1e6).toFixed(0):''} MB`:j.status==='fetched'?`${SY[j.need][0]} is installed`:j.status==='failed'?j.error+(j.need==='obxd'?'\nOB-Xd comes as an installer: https://www.discodsp.com/obxd/':''):j.status==='written'?'written into the recipe':`added ${j.file.replace(/\\/g,'/').split('/').pop()} to the candidates`+(j.log&&j.log.length>1?'\n'+j.log.slice(1).join('\n'):'')}
 function recipeRender(){act('reciperender',{spec:$('rc-spec').value})}
 function recipeWrite(){act('recipewrite',{spec:$('rc-spec').value})}
-const NOTICED=new Set();  // notices the server gave once (a meta or notes file it could not read), shown once
+const NOTICED=new Set();  // the open song's notices (a meta or notes file it could not read, an import's warnings), shown once
 function render(){
   if($('t-tab').classList.contains('on'))scoreRefresh();
   const f=S.song.facts,name=S.song.path.replace(/\\/g,'/').split('/');

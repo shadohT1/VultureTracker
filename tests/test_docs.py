@@ -181,6 +181,16 @@ class TestReleaseTools(unittest.TestCase):
             self.assertEqual(run("\ufeff" + good)[0], 1)
             self.assertEqual(run(good + "**Validation:** TODO write it\n")[0], 1)
 
+    def test_exe_check_names_unpinned_packages(self):
+        """A package the exe holds only because the build PC has it installed is named, and so is a module no package claims
+        (pywin32's); the standard library, the app and what requirements-build.txt pins are not."""
+        from tools.exe_check import unlisted_packages
+        owners = {"yaml": ["PyYAML"], "PIL": ["pillow"], "anthropic": ["anthropic"], "pydantic_core": ["pydantic_core"]}
+        good = ["json.decoder", "vulturetracker.gui", "yaml.nodes", "PIL.Image"]
+        self.assertEqual(unlisted_packages(good, owners), [])
+        self.assertEqual(unlisted_packages([*good, "anthropic.types", "pydantic_core", "win32con"], owners),
+                         ["anthropic", "pydantic-core", "win32con"])
+
 
 if __name__ == "__main__":
     unittest.main()

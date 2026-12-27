@@ -992,6 +992,9 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError('native_tab must be boolean')
                 out, warnings = gui.import_beside(src, native_tab=native_tab, midi_options=body.get('midi_options'),gp_encoding=body.get('gp_encoding'))
                 self.open_song(out)
+                if warnings:  # the page shows a notice once
+                    self.state.notices.append(f"Imported as {out.name}, with these warnings (also at the top of that file):\n\n"
+                                              + "\n".join(f"- {w}" for w in warnings))
                 return self._send(200, {"path": str(out), "warnings": warnings})
             elif act == "browsewav":
                 return self._send(200, {"path": self.browse(wav=True)})
