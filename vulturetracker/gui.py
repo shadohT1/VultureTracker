@@ -210,13 +210,15 @@ def document(name):
 @functools.lru_cache(maxsize=1)
 def effect_help():
     """The song format's volume-column, effect and S-subcommand tables (SONG_FORMAT.md) as {"v": {letter: text},
-    "e": {letter: text}, "s": {"S3": text, "S73": text, ...}}: the Pattern tab's effect help."""
+    "e": {letter: text}, "s": {"S3": text, "S73": text, ...}}, without their Markdown: the Pattern tab's effect help and
+    list."""
     out = {"v": {}, "e": {}, "s": {}}
     for line in document("SONG_FORMAT.md").splitlines():
         cells = [c.strip() for c in line.strip().strip("|").split("|")]
         codes = re.findall(r"`([^`]+)`", cells[0]) if len(cells) >= 2 and cells[0].startswith("`") else []
         if not codes:
             continue
+        cells = [re.sub(r"[`*]", "", c) for c in cells]
         if re.fullmatch(r"[a-z]NN", codes[0]) and len(cells) >= 3:
             out["v"][codes[0][0]] = f"{cells[2]} ({cells[1]})"
         elif re.fullmatch(r"[A-Z]x[xy]", codes[0]) and len(cells) >= 3:

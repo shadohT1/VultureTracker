@@ -12,6 +12,10 @@ What changed in each VultureTracker release (the GitHub release notes, without t
 - Ctrl+Enter in the Pattern tab, or ▶ ROW, plays the cursor's row alone and moves the cursor one row down, as in OpenMPT.
   Press it again or hold it to step through the song; the notes ring on from row to row, and F5 plays on from there.
   Not for songs that play from a TAB score.
+- EFFECTS… in the Pattern tab, or the Menu key, lists the effects by name. The one you pick goes into the cell at the
+  cursor and keeps the cell's value where it can. In the volume column the list has the volume commands. S70 to S7C, S90,
+  S91 and SB0 now have a description each, also in the line above the pattern.
+- An edit the song refuses no longer stays in its cell on the Pattern tab.
 - Opening a song on a network share whose PC is off no longer freezes the app. Windows can look for the file for several
   seconds; the rest keeps running meanwhile, and Cancel or Esc in the "Opening…" window ends the wait.
 

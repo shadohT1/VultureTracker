@@ -248,8 +248,11 @@ they take the place of the app's letter keys (M, S, N, U, X), and the NOTE… bu
 **Editing patterns.** Ctrl+Space (or ● EDIT) turns on edit mode. In the note column the piano keys enter a note with the INS
 instrument (and preview it) and move the cursor down by STEP rows; `1` enters a note cut (`^^^`), `` ` `` a note-off
 (`===`), Shift+`` ` `` or `\` a fade (`~~~`), OpenMPT's IT-style keys (by their place on the keyboard). Digits type the instrument (two digits), the volume column takes a command letter (v p a b c d e f g h) and
-two digits, the effect columns an effect letter and two hex digits; values are clamped to their range. Delete or . clears
-the column under the cursor; Insert pushes the channel down from the cursor, Backspace pulls it up. Enter keeps the
+two digits, the effect columns an effect letter and two hex digits; values are clamped to their range. EFFECTS… or the
+Menu key lists the effects by name (with the cursor in the volume column, the volume commands): the arrows or a typed
+letter find one, Enter or a click puts it into the cell at the cursor, which keeps its value as far as the effect takes
+it, and the next two digits set the value; *none* clears the column. The list works outside edit mode too, typing the
+value does not. Delete or . clears the column under the cursor; Insert pushes the channel down from the cursor, Backspace pulls it up. Enter keeps the
 field under the cursor (in the note or instrument column the note and its instrument, which becomes INS) and Space
 writes it back into the same column at the cursor and moves STEP rows on (OpenMPT's Cursor Copy and Cursor Paste). Each change shows
 at once and is written into the song file in place: only that row's cell changes (the other cells, the row label, the
@@ -398,7 +401,9 @@ engine OpenMPT's own code: the row plays once on top of what sounds, marked as t
 their vibrato and envelopes, through an edit too, the cursor goes a row down, and notes of the piano keys and those a New
 Note Action left ringing are released; pressed while the song plays, the song becomes that row; F5 goes on from it with
 what rings, after a pattern's last row at the same pattern's first; choosing another song position ends what rings, and
-the next row or F5 starts there), Ctrl+Space edit mode,
+the next row or F5 starts there), Ctrl+Space edit mode, the Menu key the list of effects (`kcShowNoteProperties`, for
+OpenMPT's Note Properties, `CEditCommand`: outside edit mode too, the cell's value moved into the range of the effect
+picked as `EffectInfo::GetEffectFromIndex` and the dialog's `UpdateEffectRange` do),
 Enter and Space cursor copy and paste, Ctrl+5 select
 the pattern, Ctrl+Q / Ctrl+A transpose (with Shift an octave), Ctrl+Up / Ctrl+Down the previous / next instrument
 (wrapping round), Ctrl+I the INS instrument on every selected cell with a note or an instrument
@@ -417,7 +422,10 @@ corner, else the cursor, as OpenMPT's `ExecutePaste` puts it; TRANSPOSE skips a 
 selection (or the cursor) leaves out, as `TransposeSelection` does. Deliberate differences in the keys: PASTE, MIX,
 FLOOD, PUSH and the interpolations work outside edit mode too (OpenMPT asks for it), as the buttons always have here;
 the INS box has no "No Instrument" entry for Ctrl+Up / Ctrl+Down to stop on, and Enter on a cell without an instrument
-leaves INS as it is; Space and note entry stop at the pattern's last row where OpenMPT's continuous scrolling carries
+leaves INS as it is; the list of effects has no note, instrument or value to set, shows the volume commands only with the
+cursor in their column, closes after a pick (each is an undo step), names the effects in the song format's words, has
+`S70` to `S7C`, `S90`, `S91` and `SB0` one by one, and leaves out `\xx` and `#xx`, which that format lacks; a double-click
+on a cell plays from its row, where OpenMPT's opens Note Properties; Space and note entry stop at the pattern's last row where OpenMPT's continuous scrolling carries
 the cursor into the next order's pattern; on the Samples tab Esc first clears the waveform selection; F5, F8 and the
 Ctrl variants drive the live engine, not the Tryout's rendered player (Esc stops both); after playing rows on into
 the next pattern, F5 goes on in that pattern, where OpenMPT goes back to the order it last played; the first row played

@@ -418,15 +418,25 @@ For `a` to `f`, `00` repeats the previous value. The volume column and the effec
 | `S4x` | tremolo waveform (same values) |
 | `S5x` | panbrello waveform (same values) |
 | `S6x` | extend this row by x ticks |
-| `S70` `S71` `S72` | cut / note-off / fade this channel's background (NNA) voices |
-| `S73` `S74` `S75` `S76` | set this note's NNA to cut / continue / off / fade |
-| `S77` `S78` | volume envelope off / on |
-| `S79` `S7A` | panning envelope off / on |
-| `S7B` `S7C` | pitch envelope off / on |
+| `S70` | cut this channel's background (NNA) voices |
+| `S71` | note-off for this channel's background (NNA) voices |
+| `S72` | fade this channel's background (NNA) voices |
+| `S73` | set this note's NNA to cut |
+| `S74` | set this note's NNA to continue |
+| `S75` | set this note's NNA to note-off |
+| `S76` | set this note's NNA to fade |
+| `S77` | volume envelope off |
+| `S78` | volume envelope on |
+| `S79` | panning envelope off |
+| `S7A` | panning envelope on |
+| `S7B` | pitch envelope off |
+| `S7C` | pitch envelope on |
 | `S8x` | set pan coarsely (0 left … F right) |
-| `S91` | surround on (`S90` off) |
+| `S90` | surround off |
+| `S91` | surround on |
 | `SAx` | high byte of the sample offset for the next `O` |
-| `SB0` | set the loop start (this row); `SBx` loops back to it x times |
+| `SB0` | set the loop start (this row) |
+| `SBx` | loop back to the `SB0` row x times |
 | `SCx` | cut the note after x ticks |
 | `SDx` | delay the note by x ticks |
 | `SEx` | repeat this row x extra times (pattern delay) |

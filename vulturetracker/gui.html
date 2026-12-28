@@ -64,8 +64,9 @@ table{border-collapse:collapse;width:100%;font-size:11px}th{text-align:left;font
 tr.on td{background:rgba(126,231,135,.05)}tr.on td.sans{color:var(--acc);font-weight:600}tr.on td:first-child{box-shadow:inset 2px 0 0 var(--acc),inset 0 -1px 0 #0a0c0d}
 .modal{position:fixed;inset:0;background:rgba(6,8,9,.8);display:none;align-items:center;justify-content:center;z-index:9}.modal.on{display:flex}.box{width:860px;max-height:90%;overflow:auto;background:var(--panel);box-shadow:inset 1px 1px 0 #2a3135;padding:14px}
 #score-print-dialog{width:94vw;height:94vh;max-width:1400px;max-height:94vh;padding:10px;border:1px solid var(--line);background:var(--panel);color:var(--fg)}
-#score-print-dialog::backdrop,#guide::backdrop{background:rgba(6,8,9,.8)}
-#guide{width:min(900px,94%);height:92%;padding:0;border:1px solid var(--line);background:var(--panel);color:var(--ink)}#guide[open]{display:flex;flex-direction:column}#guide header{display:flex;gap:10px;align-items:center;padding:8px 12px}
+#score-print-dialog::backdrop,#guide::backdrop,#fx-list::backdrop{background:rgba(6,8,9,.8)}
+#guide,#fx-list{width:min(900px,94%);height:92%;padding:0;border:1px solid var(--line);background:var(--panel);color:var(--ink)}#guide[open],#fx-list[open]{display:flex;flex-direction:column}#guide header,#fx-list header{display:flex;gap:10px;align-items:center;padding:8px 12px}
+#fx-list{height:fit-content;max-height:92%}#fx-pick{min-height:0;border:0;outline:none;font:11px/1.5 var(--mono)}#fx-pick option{white-space:normal;padding-left:calc(12px + 4ch);text-indent:-4ch}#fx-pick option::before{content:none}
 #guide-text{flex:1;overflow:auto;padding:4px 24px 40vh;font-size:12.5px;line-height:1.6;outline:none}#guide-text .mh{font-size:15px;color:var(--acc)}#guide-text code,#guide-text pre{font-size:11.5px}
 #score-print-dialog header{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
 #score-print-frame{width:100%;height:calc(100% - 40px);border:0;background:white}
@@ -293,6 +294,7 @@ option.hascand{color:var(--acc);font-weight:700}
         <span class="btn sm" id="lv-cur" onclick="lvPlayCursor()" title="play the song from the cursor (Ctrl+F6); again stops">▶ FROM CURSOR</span><span class="btn sm" id="lv-row" onclick="lvStep()" title="play the row at the cursor alone, its notes ringing on, and go a row down: again adds the next row (Ctrl+Enter, OpenMPT's Play Row; F5 then plays on from there, F8 or Esc silences it)">▶ ROW</span><span class="btn sm" onclick="lvPlay(0,0,true)" title="play the song from its start (F6; F5 plays and pauses)">▶ SONG</span><span class="btn sm" id="lv-pat" onclick="lvLoopPattern()" title="loop the pattern at the cursor, from the cursor's row (Ctrl+F7; F7 from its first row)">↻ PATTERN</span><span class="btn sm" onclick="lvStop()" title="stop (Esc; F8 pauses)" role="button" aria-label="stop">■</span>
         <span class="btn sm" id="lv-edit" onclick="setEdit(!EDIT)" title="edit mode (Ctrl+Space): the keys write into the pattern at the cursor, each change written into the song file in place">● EDIT</span><span class="k">STEP</span><input id="lv-step" type="number" min="0" max="16" value="1" style="width:34px;font:10px var(--mono);padding:1px 3px" title="rows the cursor moves after a note is entered"><span class="k" title="record quantize (OpenMPT's): a note entered while the song plays goes to the nearest multiple of this many rows; 0 off">QUANT</span><input id="lv-quant" type="number" min="0" max="64" value="0" style="width:34px;font:10px var(--mono);padding:1px 3px" onchange="try{localStorage.quant=this.value}catch(e){}" title="record quantize (OpenMPT's): a note entered while the song plays goes to the nearest multiple of this many rows; 0 off"><label style="font:9.5px var(--mono);display:inline-flex;align-items:center;gap:2px" title="record note-off (OpenMPT's Record Note Off): in edit mode, letting go of a piano key or a MIDI key writes a note-off (=== with instruments, ^^^ with samples only) on the channel its note went to: at the row playing while the song plays (QUANT applies), else at the cursor; never over a cell with a note, instrument or volume (a key tapped within one row goes one row on while the song plays); ignored once a newer note went to that channel"><input type="checkbox" id="lv-recoff" style="margin:0" onchange="try{localStorage.recoff=this.checked?'1':''}catch(e){}">REC OFF</label><span class="btn sm" id="lv-undo" onclick="patUndo(false)" title="undo the last pattern edit (Ctrl+Z)" role="button" aria-label="undo">↶</span><span class="btn sm" id="lv-redo" onclick="patUndo(true)" title="redo (Ctrl+Y)" role="button" aria-label="redo">↷</span>
         <span class="k" style="margin-left:8px">INS</span><select id="lv-ins" style="font:10px var(--mono);padding:1px 3px;max-width:190px" title="the instrument the piano keys play (preview) and enter (edit mode): Z to M and Q to U, two octaves from OCT; Ctrl+Up / Ctrl+Down step through it"></select><span class="k">OCT</span><input id="lv-oct" type="number" min="0" max="8" value="5" style="width:36px;font:10px var(--mono);padding:1px 3px">
+        <span class="btn sm" onclick="fxList()" title="the effects by name: the one picked goes into the cell at the cursor (the Menu key); with the cursor in the volume column, the volume commands. In edit mode the next digits set its value">EFFECTS…</span>
         <span class="btn sm" id="roll-btn" onclick="rollToggle()" title="ROLL: the cursor's channel as a piano roll over the pattern's rows (the other channels' notes as ghosts, a lane for the volume column); a view of the same cells, edited the same way. OpenMPT has no piano roll: this one is VultureTracker's own">ROLL</span><span class="btn sm" onclick="materializePattern()" title="Rewrite this pattern as explicit literal cells; undo restores its original notation">MAKE EDITABLE</span><span class="btn sm" onclick="patSplit()" title="SPLIT HERE (OpenMPT's Split Pattern): the rows from the cursor's on become a new pattern (this one's name and _2), played after every order that plays this one; sections around those orders take it in, jumps (Bxx) follow. One undo step">SPLIT HERE</span> <label style="font:9.5px var(--mono)" title="notes struck together go in as one chord, lowest first, across channels from the cursor: MIDI notes and the computer's piano keys each within 60 ms of the one before; Shift held (OpenMPT's chord modifier) gathers any keys into one chord, written when Shift is let go"><input id="midi-chord" type="checkbox" checked> CHORD</label> <span class="btn sm" id="midi-on" style="margin-left:8px" onclick="midiToggle()" title="MIDI input (Web MIDI): a keyboard's notes preview like the piano keys and, in edit mode, enter notes at the cursor. The first time, the window asks whether the page may use MIDI devices">MIDI</span><label style="font:9.5px var(--mono);color:var(--dim)" title="the key's velocity sets the note's volume column (v01-v64, on OpenMPT's curve: velocity squared, 64 gives v17) and the preview's loudness"><input type="checkbox" id="midi-vel" onchange="midiVel(this.checked)"> VEL→VOL</label><span class="btn sm" id="lv-metro" style="margin-left:8px" onclick="setMetro(!METRO)" title="metronome: a click on every beat while the live engine plays, higher on each bar (the song's row highlight: rows per beat and per bar)">METRO</span><canvas id="lv-scope" width="150" height="26" style="width:150px;height:26px;background:#0b0e0f;margin-left:6px" title="oscilloscope: the live engine's output"></canvas><span class="mono" id="midi-status" style="font-size:9.5px;color:var(--dim);max-width:220px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></span>
         <select id="lv-lat" style="font:10px var(--mono);padding:1px 3px;margin-left:8px" onchange="lvSetLatency(this.value)" title="output latency: LOW measured 8 ms in WebView2, SAFE 40 ms; take SAFE if playback crackles"><option value="0">LATENCY LOW</option><option value="interactive">LATENCY SAFE</option></select>
         <span class="mono" id="lv-status" style="flex:1;min-width:0;font-size:10px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:right"></span>
@@ -819,6 +821,10 @@ option.hascand{color:var(--acc);font-weight:700}
   <header><b class="k" style="color:var(--acc)">GUIDE</b><select id="guide-parts" aria-label="Go to a part of the guide" onchange="guideAt(this.value);this.value=''"></select><span style="flex:1"></span><button type="button" class="btn" onclick="guide()">CLOSE <span class="kbd">ESC</span></button></header>
   <div class="tx" id="guide-text" tabindex="0"></div>
 </dialog>
+<dialog id="fx-list" aria-labelledby="fx-title" onclick="if(event.target===this)fxClose()">
+  <header><b class="k" id="fx-title" style="color:var(--acc);flex:1"></b><button type="button" class="btn" onclick="fxClose()">CLOSE <span class="kbd">ESC</span></button></header>
+  <select id="fx-pick" autofocus aria-labelledby="fx-title" onclick="if(event.target.tagName==='OPTION')fxPick()"></select>
+</dialog>
 <div class="modal" id="keysmodal" onclick="toggle('keys',false)"><div class="box" style="width:520px">
   <div style="display:flex;align-items:center;margin-bottom:10px"><span class="k" style="color:var(--acc);flex:1">KEYBOARD</span><button type="button" class="btn" onclick="guide()" title="the user guide, at the part on this tab">GUIDE <span class="kbd">F1</span></button></div>
   <div class="row"><span>1–9, 0</span><span>pick candidate 1–10</span></div><div class="row"><span>↑ ↓</span><span>previous / next candidate</span></div>
@@ -1238,7 +1244,7 @@ function posAt(t){const f=S.song.facts,[a,b]=S.orders||[0,f.orders.length];
     return {o:i,row:Math.max(0,Math.min(o.rows-1,row))}}t-=o.seconds}return {o:a,row:0}}
 function playPos(){if((LV.playing||pausedTransport?.engine==='live')&&LV.pos)return sourcePosition(LV.pos);if(audio.paused||solo||!isFinite(audio.duration)||!S||!S.song.facts)return null;return posAt(audio.currentTime)}
 let curSection=null;  // the cursor starts at the tryout section's first order, and moves there when the section changes
-function viewOrder(){const p=playPos();if(p&&!EDIT&&$('pat-follow').checked)return p.o;const s=JSON.stringify(S.orders);if(s!==curSection){curSection=s;CUR.o=S.orders?S.orders[0]:0;CUR.row=0}return CUR.o}
+function viewOrder(){const p=playPos();if(p&&!EDIT&&!$('fx-list').open&&$('pat-follow').checked)return p.o;const s=JSON.stringify(S.orders);if(s!==curSection){curSection=s;CUR.o=S.orders?S.orders[0]:0;CUR.row=0}return CUR.o}
 function patOrder(oi,scrolled){const orders=S?.song?.facts?.orders;if(!orders?.length)return;
   oi=Math.max(0,Math.min(orders.length-1,oi));if(oi===PAT.order)return;if(!scrolled)lvStepFrom(oi);
   $('pat-follow').checked=false;curSection=JSON.stringify(S.orders);SEL=null;
@@ -1546,7 +1552,7 @@ function renderScoreMarkers(){const host=$('pat');host.querySelectorAll('.score-
       button.dataset.role=p.releaseRow!=null?'release':'attack';
       button.title=p.releaseRow!=null?'Generated release: navigation only; select its source note to edit':'Exact score position in tracker rows; select to edit this note in TAB or ROLL';button.onclick=()=>selectScorePosition(p.id,p.releaseRow);line.append(button)}
     anchor.after(line)}}
-function followPlayhead(){let p=$('pat-follow').checked?playPos():null;if(p&&p.o!==PAT.order){if(!EDIT){showPattern(p.o);return}p=null}const s=LV.step,r=p?p.row:s?.sent&&s.o===PAT.order?s.row:-1;
+function followPlayhead(){let p=$('pat-follow').checked?playPos():null;if(p&&p.o!==PAT.order){if(!EDIT&&!$('fx-list').open){showPattern(p.o);return}p=null}const s=LV.step,r=p?p.row:s?.sent&&s.o===PAT.order?s.row:-1;
   $('patrow').textContent=PAT.rows?(r>=0?`row ${rowNum(r)} / ${PAT.rows.length}`:`${PAT.rows.length} rows`):'';
   if(PAT.row===r)return;PAT.row=r;const el=$('pat');el.querySelectorAll('.pt.now').forEach(e=>e.classList.remove('now'));
   if(r>=0){const e=el.querySelector(`.pt[data-r="${r}"]`),sc=$('patscroll');if(!e)return;e.classList.add('now');if(!p)return;const top=patRowTop(e);if(top<sc.scrollTop+28||top+e.offsetHeight>sc.scrollTop+sc.clientHeight)patScrollTo(top-sc.clientHeight/3)}}
@@ -1827,7 +1833,7 @@ function editPost(body,action='edit',onSuccess=null){EDQ.n++;const guarded=body.
       const j=await (await fetch('/api/'+action,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({...payload,revision})})).json();
       if(j.error){if(guarded)EDQ.failed=true;EDQ.err=j.error.replace(/^\w+: /,'').replace(/^.*?: error: /,'')}
       else{EDQ.err=null;if(revision&&j.revision){EDQ.revisions??=new Map();for(const [base,current] of EDQ.revisions)if(current===revision)EDQ.revisions.set(base,j.revision);EDQ.revisions.set(payload.revision,j.revision)}onSuccess?.(j);return j}})
-    .catch(e=>{if(guarded)EDQ.failed=true;EDQ.err=String(e)}).finally(()=>{if(--EDQ.n===0){EDQ.revisions=null;EDQ.failed=false;PAT.key=null;refresh()}});return EDQ.chain}
+    .catch(e=>{if(guarded)EDQ.failed=true;EDQ.err=String(e)}).finally(()=>{if(--EDQ.n===0){EDQ.revisions=null;EDQ.failed=false;PAT.key=null;if(EDQ.err)PAT_SONG.cache.clear();refresh()}});return EDQ.chain}  // refused: its rows were changed in place, so read them again
 function patUndo(redo){EDQ.n++;EDQ.err=null;EDQ.chain=EDQ.chain.then(()=>act(redo?'redo':'undo')).catch(()=>{}).finally(()=>{if(--EDQ.n===0){PAT.key=null;refresh()}})}
 // TAB uses the same serialized edit queue, history and live instrument as Pattern/ROLL.
 const SCORE={editor:null,loading:null,key:null,view:null,fetching:false,pending:null,preview:0};
@@ -1977,7 +1983,7 @@ async function materializePattern(){if(PAT.idx==null||EDQ.n)return;const j=await
 // (v+3)/4 to the volume column: 32 -> v04, 64 -> v17, 96 -> v37, 127 -> v64
 const velVol=vel=>Math.floor((Math.max(1,Math.min(256,Math.round(Math.floor(vel*vel*65536/16129)/256)))+3)/4);
 function midiNoteOn(n,vel){if(n>119)return;
-  if($('t-pattern').classList.contains('on')&&EDIT&&PAT.rows&&!document.querySelector('.modal.on,#guide[open]')){if(CUR.o!==PAT.order){CUR.o=PAT.order;CUR.row=0}const vol=MIDI.vel?velVol(vel):null;KEYNOTE['m'+n]=n;if($('midi-chord').checked)captureMidiChord(n,vol);else enterNote(n,vol)}
+  if($('t-pattern').classList.contains('on')&&EDIT&&PAT.rows&&!document.querySelector('.modal.on,#guide[open],#fx-list[open]')){if(CUR.o!==PAT.order){CUR.o=PAT.order;CUR.row=0}const vol=MIDI.vel?velVol(vel):null;KEYNOTE['m'+n]=n;if($('midi-chord').checked)captureMidiChord(n,vol);else enterNote(n,vol)}
   const ins=$('t-ins').classList.contains('on')&&INS_SEL!=null?+INS_SEL-1:$('t-smp').classList.contains('on')&&W.data&&W.data.player?W.data.player[0]:null;
   lvNoteOn('m'+n,ins,n,MIDI.vel?vel/127:1)}
 function midiToggle(){MIDI.on=!MIDI.on;try{localStorage.midi=MIDI.on?'1':'0'}catch(e){}if(MIDI.on)midiStart();renderMidi()}
@@ -2204,13 +2210,35 @@ async function dropWav(ev,fn){ev.preventDefault();ev.stopPropagation();ev.curren
 addEventListener('dragover',e=>e.preventDefault());addEventListener('drop',e=>e.preventDefault());
 // effect help: what the volume command and the effect under the cursor do (SONG_FORMAT.md's tables, from /api/effects)
 let EFH=null;fetch('/api/effects').then(r=>r.json()).then(j=>{EFH=j;if(PAT.rows)patHelp()});
-function effText(e){if(!EFH||!e||e[0]==='.')return '';const L=e[0],s=EFH.s,p=e.slice(1);let t=EFH.e[L]||'unknown effect';
-  if(L==='S'){const k=Object.keys(s).find(x=>x==='S'+p)||Object.keys(s).find(x=>x==='S'+p[0])||Object.keys(s).find(x=>x.startsWith('S'+p[0]));t=k?s[k]:'unknown S command'}return `${e}: ${t}`.replace(/`/g,'')}
+const fxKey=e=>EFH.s[e]?e:e.slice(0,e[0]==='S'?2:1);  // its entry there: S73 and S91 have one each, S3x and Dxy one for all values
+function effText(e){if(!EFH||!e||e[0]==='.')return '';const k=fxKey(e);return `${e}: ${EFH.s[k]||(k[1]?'unknown S command':EFH.e[k]||'unknown effect')}`}
+// those tables as a list to pick from (EFFECTS…, the Menu key), with the cursor in the volume column its commands. The pick
+// goes into the cell at the cursor, in edit mode or not, as from OpenMPT's Note Properties
+const fxAt=()=>[S.song.path,PAT.order,CUR.o,CUR.row,CUR.ch,CUR.col].join('|');
+function fxClose(){$('fx-list').close();document.activeElement?.blur()}  // the closed list would hold the focus for a frame more: the next key is the pattern's
+function fxList(){const d=$('fx-list'),box=$('fx-pick'),vol=CUR.col===2;
+  if(!EFH||!PAT.rows||CUR.o!==PAT.order){EDQ.err='click the cell to change first';renderLiveBar();return}
+  const group=(name,t)=>`<optgroup label="${name}">${Object.entries(t).filter(([k])=>k!=='S').map(([k,x])=>
+    `<option value="${k}">${(k[0]==='S'&&!k[2]?k+'x':k).padEnd(4,'\u00a0')}${esc(x)}</option>`).join('')}</optgroup>`,p=patternCursorCell(),now=vol?p.v:p.e;
+  box.innerHTML='<option value="">none</option>'+(vol?group('VOLUME COMMANDS',EFH.v):group('EFFECTS',EFH.e)+group('S COMMANDS',EFH.s));
+  box.size=box.length+2;box.value=now[0]==='.'?'':vol?now[0]:fxKey(now);
+  $('fx-title').textContent=`${vol?'VOLUME COMMAND':'EFFECT'} · ROW ${rowNum(CUR.row)} · CHANNEL ${CUR.ch+1}`;d.dataset.at=fxAt();d.showModal()}
+// a command with the value its cell has now, moved into the command's range as OpenMPT does (EffectInfo.cpp)
+function fxFit(k,v){const lo=v&15,hi=v>>4;
+  if(k[0]==='S'){const b=parseInt(k[1],16)*16;v=k[2]?b+parseInt(k[2],16):Math.max(b+(k==='SB'),Math.min(b+('345'.includes(k[1])?3:15),v))}  // SB0 is an entry of its own
+  else if(k==='A')v=Math.max(1,v);else if(k==='Z')v=Math.min(127,v);
+  else if(k==='M'&&v>64||k==='V'&&v>128||'DKLNPW'.includes(k)&&lo&&hi&&lo<15&&hi<15)v=lo;
+  return k[0]+v.toString(16).toUpperCase().padStart(2,'0')}
+function fxPick(){const d=$('fx-list'),k=$('fx-pick').value,vol=CUR.col===2;fxClose();if($('fx-pick').selectedIndex<0)return;
+  if(d.dataset.at!==fxAt()||!PAT.rows){EDQ.err='the cursor moved while the list was open';renderLiveBar();return}
+  const p=patternCursorCell();
+  if(vol)p.v=k?k+pad(Math.min(VOLMAX[k],p.v==='...'?0:+p.v.slice(1))):'...';else p.e=k?fxFit(k,p.e==='...'?0:parseInt(p.e.slice(1),16)):'...';
+  putCell(p,false);if(k&&!vol)setCursor(CUR.o,CUR.row,CUR.ch,4,CUR.score)}
 // the cursor's cell for a screen reader (#sr-cur, polite), in OpenMPT's default accessibility format (TrackerSettings.cpp
 // patternAccessibilityFormat, View_pat.cpp get_accName): "Row %row%, Channel %channel%, %column_type%: %column_description%"
 const ACCCOL=['Note','Instrument','Volume','Effect','Parameter'];
 function patHelp(){const el=$('pathelp');if(!el||!PAT.rows||!PAT.rows[CUR.row]||CUR.o!==PAT.order)return;const p=cellOf(PAT.rows[CUR.row][CUR.ch]||EMPTY);
-  const vt=p.v&&p.v[0]!=='.'&&EFH?`${p.v}: ${(EFH.v[p.v[0]]||'unknown volume command').replace(/`/g,'')}`:'',t=[vt,effText(p.e)].filter(Boolean).join(' · ');
+  const vt=p.v&&p.v[0]!=='.'&&EFH?`${p.v}: ${EFH.v[p.v[0]]||'unknown volume command'}`:'',t=[vt,effText(p.e)].filter(Boolean).join(' · ');
   const f=COLF[CUR.col],fa=S.song.facts,i=parseInt(p.i,10),iname=!i?'':fa.instruments&&fa.instruments.length?fa.instruments[i-1]:(fa.samples.find(s=>s.num===i)||{}).name,
     d=[{'...':'','===':'Note Off','^^^':'Note Cut','~~~':'Note Fade'}[p.n]??p.n,i?`${i}: ${iname||''}`:'',vt||(p.v==='...'?'':p.v),effText(p.e)][f],a=`Row ${CUR.row}, Channel ${CUR.ch+1}, ${ACCCOL[CUR.col]}: ${d}`;
   if($('sr-cur').textContent!==a)$('sr-cur').textContent=a;
@@ -2739,6 +2767,7 @@ document.addEventListener('keydown',e=>{if(e.key==='F1'&&!e.ctrlKey&&!e.altKey&&
     if(e.altKey||e.shiftKey||e.metaKey||e.ctrlKey&&e.key!=='F6'&&e.key!=='F7')return;  // OpenMPT binds no other modifier
     if(e.key==='F5')lvPlayPause();else if(e.key==='F6'){lvPatLoop=false;lvPlay(e.ctrlKey?CUR.o:0,e.ctrlKey?(CUR.score?.row??CUR.row):0,!e.ctrlKey)}
     else if(e.key==='F7'){lvPatLoop=true;lvPlay(CUR.o,e.ctrlKey?(CUR.score?.row??CUR.row):0)}else if(LV.playing||LV.step)agCue({action:'pause'});return}
+  if($('fx-list').open){e.stopImmediatePropagation();const pick=e.key==='Enter'&&e.target.id==='fx-pick';if(pick||e.key==='ContextMenu'||e.key==='Escape'){e.preventDefault();if(!e.repeat)pick?fxPick():fxClose()}return}
   if(e.key==='Escape'&&S&&S.song&&!e.ctrlKey&&!e.altKey&&!e.shiftKey&&!/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)&&!document.querySelector('.modal.on')
     &&!($('t-smp').classList.contains('on')&&W.sel)&&(LV.playing||LV.step||!audio.paused)){audio.pause();lvStop()}  // OpenMPT's Stop (a pause stays one)
   if($('t-smp').classList.contains('on')&&!/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)&&!document.querySelector('.modal.on')){const k=e.key.toLowerCase();
@@ -2761,7 +2790,7 @@ document.addEventListener('keydown',e=>{if(e.key==='F1'&&!e.ctrlKey&&!e.altKey&&
     else if(k==='j'||k==='k')selInterpolate(k==='j'?2:3);else if(k===' ')setEdit(!EDIT);else if(k==='f')toggleFind(true);
     // held, a repeat that had to wait for the drawing is dropped, or the steps would run on once the key is up
     else if(e.key==='Enter'&&!e.shiftKey&&!e.altKey){if(!e.repeat||performance.now()-e.timeStamp<100)lvStep()}else done=false}
-  else if(e.key==='F3')findNext();
+  else if(e.key==='F3')findNext();else if(e.key==='ContextMenu'){if(!e.repeat)fxList()}  // OpenMPT's Note Properties
   else if(e.shiftKey&&k==='v'&&CUR.col>0&&!e.altKey)selPaste(false,true);  // OpenMPT's Paste Flood; in the note column Shift+V is a chord note
   else if(e.key==='Enter'&&!e.shiftKey&&!e.altKey)cursorCopy();else if(e.key===' '&&!e.shiftKey&&!e.altKey){if(EDIT)cursorPaste()}  // OpenMPT's Cursor Copy, Cursor Paste
   else if(e.key==='Delete'&&(selNorm()||!EDIT))selClear();
@@ -2775,7 +2804,8 @@ document.addEventListener('keydown',e=>{if(e.key==='F1'&&!e.ctrlKey&&!e.altKey&&
   else if(/^[0-9msnux]$/.test(k)){}  // the Tryout's keys (pick, alone/mix, note, apply, reject) never act from this tab
   else done=false;
   if(done){e.preventDefault();e.stopImmediatePropagation()}},true);
-document.addEventListener('keyup',e=>{const k=pianoKey(e);if(k.length===1&&PIANO.includes(k)){lvNoteOff(k);faKeyOff('k'+k);keyOff('k'+k,false)}if(e.key==='Shift')shiftChordUp()});
+document.addEventListener('keyup',e=>{const k=pianoKey(e);if(k.length===1&&PIANO.includes(k)){lvNoteOff(k);faKeyOff('k'+k);keyOff('k'+k,false)}if(e.key==='Shift')shiftChordUp();
+  if(e.key==='ContextMenu'&&$('t-pattern').classList.contains('on')&&!/INPUT|TEXTAREA/.test(e.target.tagName))e.preventDefault()});  // Windows opens the browser's menu as the key goes up
 window.addEventListener('blur',()=>{shiftChordUp();for(const id in FA.held)if(id[0]==='k')faKeyOff(id)});  // their key-up goes elsewhere
 // ---- audio
 let lastSrc='',lastInput=0;

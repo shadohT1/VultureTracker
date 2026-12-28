@@ -667,6 +667,97 @@ class TestPage(unittest.TestCase):
             self.assertIn("The network path was not found", dialogs[0])
 
     @page_fixture.skip_without_playwright
+    def test_an_effect_picked_by_name(self):
+        """EFFECTS… and the Menu key list the effects, or in the volume column its commands: the pick goes into the cursor's
+        cell and keeps the value there as far as OpenMPT's Note Properties does. One undo step, and none without a change."""
+        with self.page_on(SONG_INS) as (page, st, errors):
+            page.evaluate("tab('pattern'); window.STRAY = []; addNote = () => STRAY.push('N'); "
+                          "addEventListener('contextmenu', () => STRAY.push('menu'))")
+            page.wait_for_function("PAT.rows && EFH")
+            page.evaluate("document.activeElement?.blur(); setCursor(0, 1, 0, 0)")
+            isopen, steps = "$('fx-list').open", lambda: len(st.history)  # noqa: E731
+
+            def pick(*keys, button=False):
+                """The list opened, `keys` pressed in it: the entry it stood on when it opened."""
+                page.click("text=EFFECTS…") if button else page.keyboard.press("ContextMenu")
+                self.assertEqual(page.evaluate(f"[{isopen}, document.activeElement.id]"), [True, "fx-pick"])
+                was = page.evaluate("$('fx-pick').selectedIndex < 0 ? null : $('fx-pick').value")
+                for k in keys:
+                    page.keyboard.press(k)
+                page.wait_for_function(f"!{isopen} && !EDQ.n && PAT.key")
+                return was
+
+            def cell(text, col, row=1):
+                """The row's first cell on the page and in the file, and the cursor's column on that row."""
+                self.assertEqual(page.evaluate("r => [PAT.rows[r][0], CUR.row, CUR.col]", row), [text, row, col])
+                self.assertIn(f"0{row}: {text}", st.song_path.read_text(encoding="utf-8"))
+            self.assertEqual(pick("d", "Enter"), "")      # not in edit mode, from an empty cell, by its letter
+            cell("... .. ... D00", 4)
+            page.evaluate("setEdit(true)")
+            page.keyboard.press("0")
+            page.keyboard.press("6")                      # its value, typed where the cursor went
+            page.wait_for_function("!EDQ.n && PAT.key")
+            cell("... .. ... D06", 4)
+            n = steps()
+            self.assertEqual(pick("Enter"), "D")          # the same again: nothing to write
+            self.assertEqual(pick("ArrowDown", "Escape"), "D")
+            self.assertEqual(pick("ArrowDown", "ContextMenu"), "D")
+            self.assertEqual(pick("Shift+Tab", "n", "Escape"), "D")  # on CLOSE: N adds no listening note
+            self.assertEqual(steps(), n)
+            cell("... .. ... D06", 4)
+            page.click("text=EFFECTS…")
+            page.click("#fx-pick option[value=S7A]")
+            page.wait_for_function(f"!{isopen} && !EDQ.n && PAT.key")
+            cell("... .. ... S7A", 4)
+            self.assertEqual(steps(), n + 1)
+            page.keyboard.press("ArrowDown")              # goes to the pattern again, not to a list
+            cell("... .. ... ...", 4, row=2)
+            page.keyboard.press("ArrowUp")
+            self.assertEqual(pick("Home", "Enter", button=True), "S7A")
+            cell("... .. ... ...", 4)
+            page.evaluate("setCursor(0, 1, 0, 2)")
+            self.assertEqual(pick("p", "Enter"), "")
+            cell("... .. p00 ...", 2)
+            self.assertEqual(page.evaluate("[...$('fx-pick').options].map(o => o.value).join('')"), "vpabcdefgh")
+            page.keyboard.press("6")
+            page.keyboard.press("4")
+            page.wait_for_function("!EDQ.n && PAT.key")
+            self.assertEqual(pick("g", "Enter"), "p")     # the volume column's slides go to 9
+            cell("... .. g09 ...", 2)
+            page.evaluate("patUndo(false)")
+            page.wait_for_function("!EDQ.n && PAT.key")
+            cell("... .. p64 ...", 2)
+            # what the server refuses does not stay on the page
+            page.route("**/api/edit", lambda route: route.fulfill(json={"error": "not here"}))
+            self.assertEqual(pick("v", "Enter"), "p")
+            page.wait_for_function("PAT.rows[1][0] === '... .. p64 ...' && EDQ.err === 'not here'", timeout=5000)
+            page.unroute("**/api/edit")
+            # nothing goes into a cell other than the one the list was opened for, and a MIDI key enters no note under it
+            before = st.song_path.read_bytes()
+            page.keyboard.press("ContextMenu")
+            page.evaluate("midiNoteOn(60, 100); setCursor(0, 2, 0, 0)")
+            page.keyboard.press("Enter")
+            self.assertIn("the cursor moved", page.evaluate("$('lv-status').textContent"))
+            page.evaluate("CUR.o = 1; fxList(); CUR.o = 0")  # the cursor in a pattern that is not on show
+            self.assertFalse(page.evaluate(isopen))
+            self.assertIn("click the cell", page.evaluate("$('lv-status').textContent"))
+            # nor does the view follow a playing song into the next pattern before the list is closed
+            page.evaluate("setEdit(false); fxList(); playPos = () => ({o: 1, row: 0})")
+            self.assertEqual(page.evaluate("[viewOrder(), (followPlayhead(), PAT.order)]"), [0, 0])
+            page.keyboard.press("Escape")
+            page.wait_for_function("PAT.order === 1 && !EDQ.n && !MIDI.pending")
+            self.assertEqual(st.song_path.read_bytes(), before)
+            # values as OpenMPT moves them (EffectInfo.cpp: GetEffectFromIndex, MapValueToPos, MapPosToValue)
+            for key, had, now in (("A", 0, "A01"), ("D", 0x4F, "D4F"), ("D", 0xF4, "DF4"), ("D", 0x40, "D40"), ("D", 0x46, "D06"),
+                                  ("E", 0x46, "E46"), ("M", 0x40, "M40"), ("M", 0x46, "M06"), ("V", 0x80, "V80"), ("V", 0x91, "V01"),
+                                  ("Z", 0x91, "Z7F"), ("S3", 0x06, "S30"), ("S3", 0xD6, "S33"), ("SD", 0x06, "SD0"), ("SD", 0xD6, "SD6"),
+                                  ("SD", 0xE1, "SDF"), ("S73", 0xD6, "S73"), ("SB", 0, "SB1"), ("SB", 0xB3, "SB3"), ("SB0", 0xB3, "SB0")):
+                self.assertEqual(page.evaluate("([k, v]) => fxFit(k, v)", [key, had]), now)
+            self.assertEqual(page.evaluate("['S73', 'S35', 'S95', 'A04'].map(e => effText(e).slice(0, 25))"),
+                             ["S73: set this note's NNA ", "S35: vibrato waveform: 0 ", "S95: unknown S command", "A04: set speed: ticks per"])
+            self.assertEqual(page.evaluate("STRAY"), [])  # nor did the browser's own menu open
+            self.assertEqual(errors, [])
+
     def test_ctrl_enter_plays_the_cursors_row(self):
         """Ctrl+Enter, OpenMPT's Play Row: the live engine plays the row at the cursor, which goes a row down, into the next
         pattern too. A playing song becomes that one row; F5 goes on from it, F8 and Esc silence it, and so does another song

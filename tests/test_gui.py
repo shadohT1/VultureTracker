@@ -2036,6 +2036,9 @@ class TestGui(unittest.TestCase):
         h = gui.effect_help()  # the song format's tables
         self.assertEqual((h["v"]["v"], h["e"]["O"][:13], h["s"]["S73"][:16]), ("set note volume (00–64)", "sample offset", "set this note's "))
         self.assertEqual(len(h["e"]), 26)
+        texts = [t for table in h.values() for t in table.values()]
+        self.assertFalse([t for t in texts if "`" in t or "*" in t])
+        self.assertEqual(len(set(h["s"].values())), len(h["s"]))  # each S command says what it does, not what a group does
         self.assertTrue(gui.document("GUIDE.md").startswith("# VultureTracker guide\n"))  # F1
         self.assertEqual(gui.document("NOT-THERE.md"), "")  # the page says so
         with tempfile.TemporaryDirectory() as d:  # an exe updated on its own, beside an older download's documents
