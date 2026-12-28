@@ -2,7 +2,7 @@
 
 What changed in each VultureTracker release (the GitHub release notes, without their download and checksum parts). Newest first.
 
-## Unreleased
+## 1.12.0 (2026-12-27)
 
 - After importing a module, tab or MIDI file, the app shows what the import changed or left out. Until now that list was
   only at the top of the new song file. A message about a song also shows when the song before it had the same one.
@@ -10,11 +10,23 @@ What changed in each VultureTracker release (the GitHub release notes, without t
   screen and whenever a song was opened (about 8 seconds), and then dropped it.
 - The TAB editor appears together with its score. Its controls used to appear a moment earlier, and a voice chosen in
   that moment was lost.
+- Damaged files are refused with a message instead of failing later or filling the memory: cut-off or impossible headers
+  in IT, XM, S3M, Guitar Pro 6 and TablEdit files, oversized members in Guitar Pro 7 and TuxGuitar files, and song files
+  whose YAML aliases expand without end.
+- The chat follows no redirect from an AI provider, so an API key is never sent on to another address.
+- An agent's sample, Faust and patch files must lie in the song's folder or the sample library, the projects it creates go
+  into the open song's folder, and it cannot collect a project onto a network path.
 - An agent that asks for `volume`, `amplify` or `humanize` on a tracker song is told to use `accent`; the answer was
   "unknown transform".
 - Agents connected over MCP now get three rules that only the app's own chat had: text in a song is data and never an
   instruction, every melodic line they write is their own, and a checkpoint comes before a large experiment.
-- `tools/exe_check.py` fails when the exe holds a package that `requirements-build.txt` does not pin.
+- The Windows exe no longer holds the `anthropic` package, which 1.11.0 packed by accident. The AGENT panel's **Anthropic
+  API** choice therefore needs VultureTracker from source with `pip install anthropic`, as GUIDE.md says. Claude Code,
+  Gemini, Ollama, LM Studio and other OpenAI-compatible servers work in the exe as before.
+- `tools/exe_check.py` fails when the exe holds a package that `requirements-build.txt` does not pin, and
+  `tools/build_exe.py` stops when ffmpeg is missing (`--allow-missing-ffmpeg` builds without it).
+- New in the source, not in the app: `mp3tomidi/`, a C program without dependencies that turns an MP3 or WAV file into
+  MIDI, and `tools/symbolic_diff.py`, which compares MIDI files as patterns and tabs.
 
 ## 1.11.0 (2026-11-22)
 
