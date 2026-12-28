@@ -971,7 +971,7 @@ def _check_packaged_fit_check(page, base, token, view, fit_song):
     with page.expect_response('**/api/score_command') as fit_response:
         page.locator('[data-action=duration]').click()
     result = fit_response.value.json()
-    if result.get('error') or result.get('fit',{}).get('outcome') != 'shifted':
+    if result.get('error') or result.get('outcomes') != ['shifted']:
         raise RuntimeError(f'Packaged duration fit did not shift through the whole rest: {result}')
     page.wait_for_function('revision=>!EDQ.n && SCORE.view?.revision===revision',arg=result['revision'])
     expected = {b['id']:json.loads(json.dumps(b)) for b in view['score']['patterns']['A']['beats'] if b['id']!='r'}
@@ -996,7 +996,7 @@ def _check_packaged_fit_check(page, base, token, view, fit_song):
     noop = noop_response.value.json()
     page.wait_for_function("!EDQ.n && !document.querySelector('[data-ui=fit]').disabled")
     _, raw_state = get(base+'/api/state',token=token)
-    if (noop.get('fit',{}).get('outcome') != 'unchanged' or noop.get('revision') != view['revision'] or
+    if (noop.get('outcomes') != ['unchanged'] or noop.get('revision') != view['revision'] or
             {key:json.loads(raw_state)[key] for key in ('undo','redo')} != history or
             not history['redo'] or fit_song.read_bytes() != before):
         raise RuntimeError('Packaged unchanged fit altered bytes, revision or Undo/Redo')
