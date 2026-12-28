@@ -115,23 +115,13 @@ output. Remaining symbolic headroom for a future Pass 4 (if desired):
 Keep copyrighted game audio strictly in ignored `scratch/`, leave `Listen to current preview.lnk` and
 `suite/rift/variants/build.log` untouched, and commit only when instructed by the owner.
 
-## Current release: 1.12.0 published (2026-12-27)
+## Current release: 1.13.0 published (2026-12-28)
 
-[Release and downloads](https://github.com/shadohT1/VultureTracker/releases/tag/v1.12.0).
-Tag `v1.12.0` points to `dee640e`. The owner asked for the release and approved downloading its build packages.
+[Release and downloads](https://github.com/shadohT1/VultureTracker/releases/tag/v1.13.0).
+Tag `v1.13.0` points to `494165d`. The owner asked for the release. It was built in the environment of 1.12.0, whose
+packages match every pin in `requirements-build.txt`; nothing was downloaded.
 
-What shipped in 1.12.0 (the full list is in [CHANGELOG.md](../CHANGELOG.md)):
-- The app shows what an import changed or left out, keeps recent songs on a network share that is off, and shows the TAB
-  editor only together with its score.
-- [PR #6](https://github.com/shadohT1/VultureTracker/pull/6) (`9ac1d0d`): damaged files are refused with a message,
-  stricter paths for agents, no redirects from AI providers, `tablature.py` split into the `score_*` modules, and
-  `mp3tomidi/` and `tools/symbolic_diff.py` in the source.
-- That PR's limit on YAML aliases also refused large tabs (8,000 notes). Fixed in `78a3c30` before the release: only what
-  aliases add is counted.
-- The exe no longer holds `anthropic` and other packages that 1.11.0 packed by accident from the everyday Python. The
-  AGENT panel's Anthropic API choice needs the source and `pip install anthropic`.
-
-**On `main` since then, not released** (`## Unreleased` in the changelog): opening a song on a PC that is off no longer
+What shipped in 1.13.0 (the full list is in [CHANGELOG.md](../CHANGELOG.md)): opening a song on a PC that is off no longer
 freezes the app; F1 shows GUIDE.md at the shown tab's part (`GUIDE_AT` in `gui.html` names the headings, `test_docs` checks
 them), and the exe, the pip package and the zip hold it; `read_pattern` takes `filled`; Ctrl+Enter plays one row at a time
 as OpenMPT does (`lvStep` in `gui.html`, `Song.step`, `playOn` and `takeOver` in `web/engine-core.js`) with OpenMPT's own
@@ -168,8 +158,47 @@ seconds, and checks F1 on every tab, or runs the steps it is given (`--help`). T
 in a fresh environment (`python -m venv DIR`) with the three commands at the top of `tools/build_exe.py`.
 
 Current delivery: `dist/vulturetracker.exe`, `dist/ffmpeg.exe` and `dist/vulturetracker-win64.zip`.
-The digests of the three uploaded files match local `dist/` and the published release body (`tools/release.py 1.12.0
+The digests of the three uploaded files match local `dist/` and the published release body (`tools/release.py 1.13.0
 --check` passed). `README.md` contains the current EXE digest.
+
+- EXE: `ea4761fbfb441c31a47ae2397642aee1967714bb053cf3120a411264e5402ab3`
+- ffmpeg: `2ce797a0f88d7f067180338fb227f7b1928ea727bd9a4d7a1d022f7c52af71a3`
+- ZIP: `2358a091d4fdf661269e614c43c35f6ad4c0a03ed9255ebce644e2ff547e1b43`
+
+Verified:
+- [GitHub's checks](https://github.com/shadohT1/VultureTracker/actions/runs/52367404542) on `494165d`: 1,850 unit tests on
+  Linux (Python 3.10 and 3.14) and Windows (17, 17 and 16 skipped) and 328 browser page tests (3 skipped).
+- The tests GitHub skips, on the owner's PC: `test_faust`, `test_synth` (the Dexed patch test needs the real `%APPDATA%`),
+  `test_import`, the two of `test_agent` that need `anthropic`, `TestBandPDF` in `test_band_delivery` (with `VT_CHROMIUM` set
+  to Edge), `test_rehearsal_arrangement_page` and `test_real_interchange`. Not run anywhere: the native Save dialog test.
+- [Clean Windows build of the tag](https://github.com/shadohT1/VultureTracker/actions/runs/52372267361), with its exe check.
+- The published exe: `tools/exe_check.py`, its browser modes `--place`, `--fit`, `--capo` (it needs a song with one track)
+  and `--native-it`, two steps of Ctrl+Enter and F5 in its page, its own guide beside an older one, edits of a TAB song of
+  8,000 notes, and its own window with the page in it. The ZIP is intact and holds only committed files beside the exe and
+  ffmpeg.
+- Against 1.12.0: 306 songs (278 byte-identical modules, 28 refused by both) and 1,423 imports (1,291 identical songs, 132
+  refused by both), with the same messages.
+- Unrelated `Listen to current preview.lnk` and `suite/rift/variants/build.log` were left alone.
+
+## Previous release: 1.12.0 published (2026-12-27)
+
+[Release and downloads](https://github.com/shadohT1/VultureTracker/releases/tag/v1.12.0).
+Tag `v1.12.0` points to `dee640e`. The owner asked for the release and approved downloading its build packages.
+
+What shipped in 1.12.0 (the full list is in [CHANGELOG.md](../CHANGELOG.md)):
+- The app shows what an import changed or left out, keeps recent songs on a network share that is off, and shows the TAB
+  editor only together with its score.
+- [PR #6](https://github.com/shadohT1/VultureTracker/pull/6) (`9ac1d0d`): damaged files are refused with a message,
+  stricter paths for agents, no redirects from AI providers, `tablature.py` split into the `score_*` modules, and
+  `mp3tomidi/` and `tools/symbolic_diff.py` in the source.
+- That PR's limit on YAML aliases also refused large tabs (8,000 notes). Fixed in `78a3c30` before the release: only what
+  aliases add is counted.
+- The exe no longer holds `anthropic` and other packages that 1.11.0 packed by accident from the everyday Python. The
+  AGENT panel's Anthropic API choice needs the source and `pip install anthropic`.
+
+Delivery: `vulturetracker.exe`, `ffmpeg.exe` and `vulturetracker-win64.zip`, now only on GitHub.
+The digests of the three uploaded files matched local `dist/` and the published release body (`tools/release.py 1.12.0
+--check` passed).
 
 - EXE: `b49564ba54500e938640d953d901c6a1fa5122449f308050ea6f53591da2946d`
 - ffmpeg: `2ce797a0f88d7f067180338fb227f7b1928ea727bd9a4d7a1d022f7c52af71a3`

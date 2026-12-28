@@ -16,10 +16,10 @@ The app is unsigned; Windows SmartScreen may show an unknown-publisher warning.
 <summary>Verify your download</summary>
 
 Run `Get-FileHash vulturetracker.exe` in PowerShell and compare it with the release notes.
-The SHA-256 for **1.12.0** is:
+The SHA-256 for **1.13.0** is:
 
 ```text
-b49564ba54500e938640d953d901c6a1fa5122449f308050ea6f53591da2946d
+ea4761fbfb441c31a47ae2397642aee1967714bb053cf3120a411264e5402ab3
 ```
 
 </details>
