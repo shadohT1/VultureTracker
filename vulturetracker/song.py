@@ -66,12 +66,7 @@ class LStr(str):
 _constructor = yaml.SafeLoader("")
 
 
-def _convert(node, ctx, budget=None):
-    if budget is None:
-        budget = [0]
-    budget[0] += 1
-    if budget[0] > MAX_YAML_NODES:
-        raise yaml.composer.ComposerError(None, None, f"the YAML has too many nodes (more than {MAX_YAML_NODES})", node.start_mark)
+def _convert(node, ctx):
     line = node.start_mark.line + 1
     if isinstance(node, yaml.ScalarNode):
         raw = node.value
@@ -87,20 +82,20 @@ def _convert(node, ctx, budget=None):
         seq = LSeq()
         seq.line = line
         for item in node.value:
-            seq.append(_convert(item, ctx, budget))
+            seq.append(_convert(item, ctx))
             seq.lines.append(item.start_mark.line + 1)
         return seq
     m = LMap()
     m.line = line
     for knode, vnode in node.value:
-        key = _convert(knode, ctx, budget)
+        key = _convert(knode, ctx)
         if isinstance(key, (LMap, LSeq)):
             ctx.error(knode.start_mark.line + 1, "mapping keys must be plain values")
             continue
         key = str(key) if isinstance(key, LStr) else key
         if key in m:
             ctx.error(knode.start_mark.line + 1, f"duplicate key '{key}' (first defined on line {m.lines[key]})")
-        m[key] = _convert(vnode, ctx, budget)
+        m[key] = _convert(vnode, ctx)
         m.lines[key] = knode.start_mark.line + 1
     return m
 
@@ -1430,14 +1425,14 @@ def _check_rings(ctx, mod, lowest, highest):
 
 
 MAX_YAML_DEPTH = 100  # real songs nest six levels
-MAX_YAML_NODES = 200_000
+MAX_YAML_NODES = 200_000  # added by aliases; a song's own are bounded by its size (a tab of 8,000 notes holds 240,000)
 
 
 class BoundedLoader(getattr(yaml, "CSafeLoader", yaml.SafeLoader)):
     """libyaml's loader when PyYAML has it (about ten times faster; the same nodes, marks and styles, so the same module),
-    refusing text nested deeper than MAX_YAML_DEPTH or expanding past MAX_YAML_NODES before composing it: libyaml's
-    composer recurses on the C stack once per level, and on Windows under Python 3.10-3.13 a song 5000 levels deep
-    overflows the main thread's 1 MB stack and kills the process before any RecursionError."""
+    refusing text nested deeper than MAX_YAML_DEPTH, or whose aliases add over MAX_YAML_NODES, before composing it:
+    libyaml's composer recurses on the C stack once per level, and on Windows under Python 3.10-3.13 a song 5000 levels
+    deep overflows the main thread's 1 MB stack and kills the process before any RecursionError."""
 
     def __init__(self, stream):
         if not isinstance(stream, (str, bytes)) and hasattr(stream, "read"):
@@ -1451,10 +1446,6 @@ class BoundedLoader(getattr(yaml, "CSafeLoader", yaml.SafeLoader)):
                 if depth > MAX_YAML_DEPTH:
                     raise yaml.composer.ComposerError(None, None, f"the YAML nests too deeply (more than "
                                                       f"{MAX_YAML_DEPTH} levels)", event.start_mark)
-                nodes += 1
-                if nodes > MAX_YAML_NODES:
-                    raise yaml.composer.ComposerError(None, None, f"the YAML has too many nodes (more than "
-                                                      f"{MAX_YAML_NODES})", event.start_mark)
                 stack.append([event.anchor, 1])
             elif isinstance(event, (yaml.SequenceEndEvent, yaml.MappingEndEvent)):
                 depth -= 1
@@ -1464,10 +1455,6 @@ class BoundedLoader(getattr(yaml, "CSafeLoader", yaml.SafeLoader)):
                 if stack:
                     stack[-1][1] += size
             elif isinstance(event, yaml.ScalarEvent):
-                nodes += 1
-                if nodes > MAX_YAML_NODES:
-                    raise yaml.composer.ComposerError(None, None, f"the YAML has too many nodes (more than "
-                                                      f"{MAX_YAML_NODES})", event.start_mark)
                 if event.anchor:
                     anchors[event.anchor] = 1
                 if stack:
@@ -1476,7 +1463,7 @@ class BoundedLoader(getattr(yaml, "CSafeLoader", yaml.SafeLoader)):
                 size = anchors.get(event.anchor, 1)
                 nodes += size
                 if nodes > MAX_YAML_NODES:
-                    raise yaml.composer.ComposerError(None, None, f"the YAML has too many nodes (more than "
+                    raise yaml.composer.ComposerError(None, None, f"the YAML's aliases add too many nodes (more than "
                                                       f"{MAX_YAML_NODES})", event.start_mark)
                 if stack:
                     stack[-1][1] += size

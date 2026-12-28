@@ -247,6 +247,14 @@ class TestPhaseABounds(Clean):
         with self.assertRaises(yaml.YAMLError):
             yaml.load(deep, Loader=song.BoundedLoader)
 
+    def test_a_long_song_is_no_alias_bomb(self):
+        """Only what aliases add is limited: a tab of 8,000 notes holds 240,000 nodes of its own and was refused."""
+        from vulturetracker import api, song
+        text = "x: [" + "0, " * song.MAX_YAML_NODES + "0]\n"
+        self.assertEqual(len(api.from_yaml(text)["x"]), song.MAX_YAML_NODES + 1)
+        errors = api.check(text)["errors"]  # read to its end: it only lacks what makes it a song
+        self.assertFalse([e for e in errors if "YAML" in e], errors)
+
     def test_gpx_and_tg_zip_and_bounds(self):
         import io, zipfile
         from vulturetracker import gpx, tgimport
