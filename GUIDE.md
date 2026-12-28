@@ -435,6 +435,11 @@ last, ends what rings after it, one that changes a sample's length or loop ends 
 reverb of a mix plugin starts afresh with any edit; a song that plays from its TAB score cannot be played row by row; VEL→VOL starts off (OpenMPT
 records velocity by default). Any other difference from OpenMPT is a bug.
 
+**While the app works.** Whenever you wait longer than half a second, a bar below the tabs says what the app is doing and
+for how long. The second time it also says about how long that took before. An agent's `measure` of every channel shows how
+many are done instead. Large TAB songs need the bar most: the app reads such a song again after each edit. Renders in the
+background hold nothing up, so they only show in the render queue at the top.
+
 **Conveniences.** F1 shows this guide over whatever is open, at the part on the tab you are on; *go to…* lists the other
 parts, F1 again or Esc closes it, and meanwhile no key or MIDI note reaches the song. F5 plays and pauses, F6 plays the song from its start (Ctrl+F6 from the cursor), F7 loops the pattern
 from its first row (Ctrl+F7 from the cursor), F8 pauses and Esc stops, in every tab (OpenMPT's keys; F5 no longer

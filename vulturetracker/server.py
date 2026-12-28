@@ -3,9 +3,11 @@ server and its port, and the lock an app holds on each song it has open (app_loc
 gui.py: gui and server import each other as modules and reach each other's names at call time, so either may be
 imported first."""
 import base64
+import contextlib
 import functools
 import hashlib
 import hmac
+import html
 import json
 import os
 import secrets
@@ -204,7 +206,51 @@ def _step_label(act, body):
                                                   if isinstance(o, dict)))
     if act == "section":
         return f"section {body.get('action', 'save')} {body.get('name', '')}".strip()
-    return STEP_NAMES.get(act, act)
+    return STEP_NAMES.get(act, act.replace("_", " "))
+
+
+# what the page's bar calls a slow request whose step name says too little or something else, and the slow reads
+WORK_NAMES = {"open": "opening the song", "browse": "opening the song", "new": "creating the song", "import": "importing",
+              "score": "TAB edit", "score_command": "TAB edit", "score_instrument": "TAB edit", "transform": "pattern edit",
+              "pattern_paste": "pattern edit", "orders": "changing the section", "score_collection": "reading the folder",
+              "chatmodels": "asking for the models", "checkpoint": "checkpoint", "phrase": "phrase", "add": "adding candidates",
+              "similar": "finding similar samples", "collect": "collecting the samples", "relinkhints": "looking for the samples",
+              "sf2presets": "reading the SoundFont", "reference": "reading the reference", "transcription-midi": "preparing the audio",
+              "/api/score": "reading the score", "/api/playback": "preparing playback", "/api/wave": "reading the sample",
+              "/api/slices": "finding the onsets", "/api/autoloop": "finding a loop", "/api/refdiff": "comparing with the reference",
+              "/api/libmap": "reading the sound library", "/api/libnear": "finding similar samples"}
+WORK = {}  # thread id -> what the thread is doing: {"what", "key", "since"}, with "done" and "total" when it counts
+
+
+def _begin(what, key=None):
+    WORK[threading.get_ident()] = {"what": what, "key": key or what, "since": time.monotonic()}
+
+
+@contextlib.contextmanager
+def working(what):
+    """Names what this thread does meanwhile, for the bar the page shows when it has to wait (busy); also a decorator. None:
+    a Windows dialog is open, so the app waits for the user: no bar, and the time does not count."""
+    me = threading.get_ident()
+    outer = WORK.get(me)
+    _begin(what)
+    try:
+        yield
+    finally:
+        del WORK[me]
+        if outer:
+            WORK[me] = {**outer, "since": time.monotonic()} if what is None else outer
+
+
+def progress(done, total):
+    """How far the work named by `working` is, when it can be counted."""
+    if threading.get_ident() in WORK:
+        WORK[threading.get_ident()].update(done=done, total=total)
+
+
+def busy():
+    """The work under way for longest, with its seconds so far, a dialog only when there is no other; {} when there is none."""
+    job = min(list(WORK.values()), key=lambda j: (j["what"] is None, j["since"]), default=None)
+    return {**job, "seconds": round(time.monotonic() - job["since"], 1)} if job else {}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -214,6 +260,7 @@ class Handler(BaseHTTPRequestHandler):
     song_lock = threading.RLock()
     pending_recording = None  # unsaved passes retained in memory until saved or explicitly discarded
     window = None  # pywebview window, when the UI runs in one
+    first_song = None  # the song given at the start (gui.serve): the page opens it, so the wait and an error show there
 
     recorder = None      # record.Recorder, made on the RECORD tab's first request
     rec_devices = None   # the input devices, listed once (again on REFRESH)
@@ -495,6 +542,7 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError('Stop the agent before opening another song')
             if cls.pending_recording or (cls.recorder is not None and cls.recorder.recording):
                 raise ValueError('Save or discard the recording before opening another song')
+            cls.first_song = None  # a page reloaded meanwhile waits for this opening, not for a second one
             old, cls.state = cls.state, gui.State(path)  # the same song opened again shares the old state's lock
             if agent_request:
                 gui.CHAT.tool_state = cls.state
@@ -503,6 +551,7 @@ class Handler(BaseHTTPRequestHandler):
             gui.remember_song(cls.state.song_path)
 
     @classmethod
+    @working(None)
     def browse(cls, wav=False, module=False, sf2=False):
         """Native file dialog, returning the chosen song (or, with `wav`, WAV; with `module`, module; with `sf2`,
         SoundFont) path or None."""
@@ -520,6 +569,7 @@ class Handler(BaseHTTPRequestHandler):
         return r or None
 
     @classmethod
+    @working(None)
     def save_score_export(cls, body):
         """Save one rendered score page chosen in the native dialog, without changing the song."""
         from .fileio import atomic_write, protect_outputs
@@ -594,6 +644,7 @@ class Handler(BaseHTTPRequestHandler):
         return {'path': str(path)}
 
     @classmethod
+    @working(None)
     def save_song_shortcut(cls):
         if sys.platform != 'win32':
             raise ValueError('Song shortcuts are available on Windows only')
@@ -721,14 +772,25 @@ class Handler(BaseHTTPRequestHandler):
                     self._send(500, {"error": gui.logged(f"{type(e).__name__}: {e}")})
                 except OSError:
                     pass
+            finally:
+                WORK.pop(threading.get_ident(), None)
         return run
+
+    def _busy(self):
+        """/api/busy: what the app is doing (busy), as server-sent events until the page hangs up. It never takes song_lock:
+        that is what the page may be waiting for."""
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        while True:
+            self.wfile.write(f"data: {json.dumps(busy())}\n\n".encode())
+            time.sleep(0.25)
 
     @_guarded
     def do_GET(self):
         if self._foreign():
             return self._send(403, {"error": "not this app's page"})
-        with self.song_lock:
-            st = self.state
         path = self.path.split("?")[0]
         if not (path in self.OPEN_PATHS or path.startswith(("/web/", "/faust/")) or self._authorized()):
             if path == "/":
@@ -739,7 +801,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(401, {"error": "no token: this app's page and its MCP bridge send this launch's"})
         if path == "/":
             return self._send(200, gui.HTML.read_bytes().replace(b"<title>VultureTracker</title>", f"<title>VultureTracker {__version__}</title>".encode())
-                              .replace(b'<meta name="vt-token" content="">', f'<meta name="vt-token" content="{self.server.token}">'.encode()),
+                              .replace(b'<meta name="vt-token" content="">', f'<meta name="vt-token" content="{self.server.token}">'.encode())
+                              .replace(b'<meta name="vt-open" content="">', f'<meta name="vt-open" content="{html.escape(self.first_song or "")}">'.encode(errors="replace")),
                               "text/html; charset=utf-8")
         if path == "/score-print":
             return self._send(200, gui.WEB.joinpath("score-print.html").read_bytes(), "text/html; charset=utf-8")
@@ -757,6 +820,13 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, gui.WEB.joinpath(path.removeprefix('/web/')).read_bytes(), tab_assets[path])
         if path == "/icon.png":
             return self._send(200, gui.HTML.with_name("icon.png").read_bytes(), "image/png")
+        if path == "/api/busy":
+            return self._busy()
+        with self.song_lock:
+            st = self.state
+        read = "/".join(path.split("/")[:3])  # /api/refdiff of /api/refdiff/KEY
+        if read in WORK_NAMES:
+            _begin(WORK_NAMES[read], f"{read} {st and st.song_path}")
         if path == "/api/state":
             return self._send(200, {**(st.snapshot() if st else start_snapshot()), "library": self.lib_snapshot()})
         if path == "/api/transcription-status":
@@ -960,6 +1030,7 @@ class Handler(BaseHTTPRequestHandler):
         if n > cap:  # a size from the request is what rfile.read allocates
             return self._send(413, {"error": f"the request is over {cap >> 20} MiB"})
         if act == "upload":  # raw WAV bytes, ?name=
+            _begin("reading the file")
             from urllib.parse import parse_qs
             try:
                 name = parse_qs(self.path.partition("?")[2]).get("name", ["dropped.wav"])[0]
@@ -971,6 +1042,9 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(body, dict):
                 raise ValueError("the request body must be a JSON object")
             LABEL.name = _step_label(act, body)
+            # not the page's polls, nor an agent's tool, which names itself, nor a look, which goes on after the page left it
+            if act not in ("uistate", "selection", "rec", "tool") and not body.get("look"):
+                _begin(WORK_NAMES.get(act) or LABEL.name, f"{act} {body.get('path') or (st and st.song_path)}")
             if act == "open":
                 Path(body["path"]).stat()  # before song_lock, which every request takes: with the PC that has it off, this takes seconds
                 if not body.get("look"):  # a look opens nothing: the page's first step, which can be left

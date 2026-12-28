@@ -284,6 +284,158 @@ class TestGui(unittest.TestCase):
             answer.set()
             stop()
 
+    def test_the_bar_is_told_what_the_app_is_doing(self):
+        """/api/busy answers while an agent's tool holds the lock every other request waits for: the tool and how far it is.
+        An open Windows dialog is no work, and hides no other's. A finished request, one that failed too, leaves nothing."""
+        import itertools
+        import socket
+        import threading
+        from vulturetracker import agent
+        st, go, at = self.state(), threading.Event(), threading.Event()
+        port, stop = self.serve(st)
+
+        def events():
+            with socket.create_connection(("127.0.0.1", port), timeout=10) as s:
+                s.sendall(f"GET /api/busy HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nX-VT-Token: {TOKENS[port]}\r\n\r\n".encode())
+                yield from (json.loads(line[6:]) for line in s.makefile(encoding="utf-8") if line.startswith("data: "))
+
+        def hold(answer=None):
+            at.set()
+            go.wait(20)
+            return answer
+
+        def tool(st, args):
+            server.progress(3, 8)
+            return hold({"ok": True})
+
+        def during(work):
+            """`work` under way in a thread of its own."""
+            at.clear()
+            t = threading.Thread(target=work, daemon=True)
+            t.start()
+            self.assertTrue(at.wait(5))
+            return t
+
+        window = mock.Mock()
+        window.create_file_dialog.side_effect = lambda *a, **k: hold()
+        said = events()
+        try:
+            self.assertEqual(self.fetch(port, "/api/busy", **{"X-VT-Token": "wrong"})[0], 401)
+            self.assertEqual(next(said), {})
+            with mock.patch.dict(agent.TOOLS, {"measure": ("", {}, tool)}), \
+                    mock.patch.dict(sys.modules, {"webview": mock.Mock()}), mock.patch.object(server.Handler, "window", window):
+                works = [during(lambda: self.post(port, "/api/browse", {}))]
+                self.assertEqual([d["what"] for d in itertools.islice(said, 5) if d][-1:], [None])
+                works.append(during(lambda: agent.run(st, "measure", {})))
+                for asked in (said, events()):  # the page already asks, or begins to now
+                    job = list(itertools.islice(asked, 3))[-1]
+                    self.assertEqual((job["what"], job["done"], job["total"]), ("agent: measure", 3, 8))
+                    self.assertGreaterEqual(job["seconds"], 0)
+                go.set()
+                for t in works:
+                    t.join(5)
+            self.assertEqual(self.post(port, "/api/slot", {"slot": 0}), 400)
+            self.assertEqual(server.WORK, {})
+        finally:
+            go.set()
+            said.close()
+            stop()
+
+    def test_a_waiting_request_never_measures_the_loudness(self):
+        """A whole song's loudness takes seconds. The worker measures it, so the page's next question, which holds the lock
+        every request needs, is answered at once, without the numbers."""
+        import threading
+        go, real, by = threading.Event(), gui.mix_numbers, set()
+
+        def slow(path):
+            by.add(threading.current_thread())
+            go.wait(20)
+            return real(path)
+        with mock.patch.object(gui, "mix_numbers", slow):
+            st = self.state()
+            try:
+                for _ in range(400):
+                    if by and st.renders[st.key()]["status"] == "ready":
+                        break
+                    time.sleep(0.02)
+                self.assertEqual([(s["own"]["status"], s["own"]["numbers"]) for s in (st.snapshot(), st.snapshot())],
+                                 [("ready", None)] * 2)
+            finally:
+                go.set()
+            for _ in range(400):
+                numbers = st.snapshot()["own"]["numbers"]
+                if numbers:
+                    break
+                time.sleep(0.02)
+        self.assertLess(numbers["lufs"], 0)
+        self.assertNotIn(threading.current_thread(), by)
+
+    def test_a_render_overtaken_by_an_edit_is_not_a_failed_one(self):
+        """The song changes while it renders, and the render fails for that: undone, the song renders again."""
+        real, hits = gui.patch_it, []
+
+        def overtaken(*args):
+            if hits:
+                return real(*args)
+            hits.append(st.key())
+            st.edit_cells(0, [{"row": 1, "ch": 0, "cell": "D-5 01 ... ..."}])
+            raise ValueError("the song changed")
+        with mock.patch.object(gui.State, "_worker", lambda self: None):
+            st = self.state()
+        with mock.patch.object(gui, "patch_it", overtaken):
+            st.jobs.put((9, 0, ("close",)))
+            gui.State._worker(st)
+        self.assertEqual({r["status"] for r in st.renders.values()}, {"ready"})
+        self.assertNotIn(hits[0], st.renders)
+
+    def test_playback_reads_a_large_song_before_it_takes_the_lock(self):
+        import threading
+        st, real = self.state(), api.from_yaml
+
+        def parse(text):
+            free = []
+            other = threading.Thread(target=lambda: free.append(st.lock.acquire(timeout=2)) or free[0] and st.lock.release())
+            other.start()
+            other.join()
+            self.assertTrue(free[0], "parsed under the lock every request needs")
+            return real(text)
+        with mock.patch.object(api, "from_yaml", parse):
+            self.assertTrue(st.prepared_playback(48000)["backing_it"])
+        with mock.patch.object(api, "from_yaml", lambda text: (setattr(st, "text", text + "\n"), real(text))[1]), \
+                mock.patch.object(api, "tryout_song") as further, self.assertRaisesRegex(ValueError, "changed during preparation"):
+            st.prepared_playback(48000)
+        further.assert_not_called()
+
+    def test_the_page_opens_the_song_given_at_the_start(self):
+        """A large song takes seconds: the window comes first, and its page opens the song, with a bar and any error. Without
+        a page (--no-browser) it is opened at once."""
+        song = str(self.dir / "it's & mine.yaml")
+        shutil.copy(self.dir / "song.yaml", song)
+        self.addCleanup(setattr, server.Handler, "first_song", None)
+        with mock.patch.object(gui.webbrowser, "open") as browser, mock.patch.object(server, "make_server") as ms, \
+                mock.patch.object(gui.agent, "announce"), mock.patch.object(gui, "start_log"), \
+                mock.patch.object(server.Handler, "open_song") as opened, mock.patch.object(gui, "threading") as threads:
+            threads.Event.return_value.wait.side_effect = KeyboardInterrupt  # Ctrl+C
+            ms.return_value.server_address, ms.return_value.token = ("127.0.0.1", 8799), "tok"
+            gui.serve(song, 8799, open_browser=False, window=False)
+            opened.assert_called_once_with(song)
+            self.assertIsNone(server.Handler.first_song)
+            opened.reset_mock()
+            gui.serve(song, 8799, window=False)
+            opened.assert_not_called()
+            browser.assert_called_once()
+        self.assertEqual(server.Handler.first_song, song)
+        port, stop = self.serve(None)
+        try:
+            import html
+            page = self.fetch(port, f"/?token={TOKENS[port]}")[2].decode("utf-8")
+            self.assertIn(f'<meta name="vt-open" content="{html.escape(song)}">', page)
+            self.assertEqual(self.post(port, "/api/open", {"path": song}), 200)
+            self.states.append(server.Handler.state)
+            self.assertIn('<meta name="vt-open" content="">', self.fetch(port, f"/?token={TOKENS[port]}")[2].decode("utf-8"))
+        finally:
+            stop()
+
     def test_reloads_share_one_measuring_thread(self):
         """Each reload hands the song's sample files to the State's one measuring thread instead of starting a thread of
         its own: five reloads while a measurement hangs leave one thread measuring, and every file is measured after."""
@@ -2380,7 +2532,7 @@ class TestGui(unittest.TestCase):
         exact, prefixes = set(re.findall(r'path == "([^"]+)"', src)), set(re.findall(r'path\.startswith\("([^"]+)"', src))
         listed = {r.split("?")[0] for r in self.GET_ROUTES}
         self.assertGreaterEqual(len(exact) + len(prefixes), 25)  # the source still reads as a dispatch on `path`
-        self.assertEqual(exact - listed, set())
+        self.assertEqual(exact - listed, {"/api/busy"})  # an endless answer, with a test of its own
         self.assertEqual({p for p in prefixes if not any(r.startswith(p) for r in listed)}, set())
         st = self.state()
         st.meta["slot"] = 1

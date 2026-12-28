@@ -37,6 +37,9 @@ class TestTablatureEngravingPage(TablaturePageBase, unittest.TestCase):
             original = (folder/'song.yaml').read_bytes()
             page.evaluate("tab('tab')")
             page.wait_for_selector('.vt-tab-score[data-preview-orders="12"][data-bars] svg')
+            # what is far from the screen is not laid out, or showing this tab holds a long score's page up (tablature.css)
+            self.assertEqual(page.evaluate("""[...new Set([...document.querySelectorAll('.vt-tab-score .at-surface svg')]
+                .map(e=>getComputedStyle(e.parentElement).contentVisibility))]"""), ['auto'])
             notes = len([p for p in state.score_view()['raw_positions'] if p['pattern_name'] == 'verse'])
             self.assertEqual(page.locator('.vt-tab-score').get_attribute('data-preview-notes'), str(notes * 12))
             page.evaluate("followScorePlayhead=()=>{};window.initialScoreSvg=document.querySelector('.vt-tab-score svg');document.activeElement.blur()")
@@ -1851,6 +1854,33 @@ class TestTablatureEngravingPage(TablaturePageBase, unittest.TestCase):
             self.assertEqual((folder/'song.yaml').read_bytes(), before)
             self.assertEqual((state.history, state.future), history)
             self.assertEqual(errors, [])
+
+    def test_a_slow_drawing_has_the_bar_on_the_screen_first(self):
+        """alphaTab draws on the page's own thread: if that took over half a second the last time, the app's bar is up before the
+        next drawing begins and goes after it. Of changes made meanwhile only the last is drawn, also one back to what was there."""
+        scale = """v => {const s = document.querySelector('[data-ui=view-scale]'); s.value = v;
+            s.dispatchEvent(new Event('change', {bubbles: true}))}"""
+        with self.muted_page(SONG) as (page, state, folder):
+            page.evaluate("tab('tab')")
+            page.wait_for_selector('.vt-tab-score[data-bars] svg')
+            page.evaluate("""() => {
+                window.DRAWN = []; window.SLOW = 600;
+                const draw = alphaTab.AlphaTabApi.prototype.renderScore;
+                alphaTab.AlphaTabApi.prototype.renderScore = function (...args) {
+                    DRAWN.push([$('busy').matches(':popover-open') ? $('busy-what').textContent : '', document.querySelector('.vt-tab-score').dataset.scale]);
+                    if (!this.slowed) this.slowed = this.renderStarted.on(() => {const t = performance.now(); while (performance.now() - t < SLOW);}) || true;
+                    return draw.apply(this, args);
+                }}""")
+            page.evaluate(scale, '90')
+            page.wait_for_selector('.vt-tab-score[data-bars][data-scale="90"]')
+            page.evaluate("SLOW = 0; DRAWN = []")
+            page.evaluate(f"for (const v of ['75', '90']) ({scale})(v)")
+            self.assertEqual(page.evaluate("DRAWN"), [], 'the bar comes first')
+            page.wait_for_selector('.vt-tab-score[data-bars][data-scale="90"]')
+            self.assertEqual(page.evaluate("DRAWN"), [['drawing the score', '90']])
+            page.wait_for_function("!$('busy').matches(':popover-open') && !BUSY.es", timeout=5000)
+            page.evaluate(scale, '100')
+            self.assertEqual(page.evaluate("DRAWN[1]"), ['', '100'], 'a quick drawing needs none')
 
     def test_full_song_print_occurrences_ties_layout_and_no_writes(self):
         with self.page(PRINT_SONG) as (page, state, folder):

@@ -18,6 +18,13 @@ What changed in each VultureTracker release (the GitHub release notes, without t
 - The agents' `measure` tool reports the level in each octave band. With `by_channel` it also gives each channel's, and
   says which channels fill a band at the same moments.
 - An edit the song refuses no longer stays in its cell on the Pattern tab.
+- A bar below the tabs whenever something takes longer than half a second: what the app is doing, for how long, and about
+  how long it took the last time. The print preview has one too.
+- The app no longer stands still for seconds after each render of a long song, and no longer hangs behind while a large TAB
+  song renders. Going back to the TAB tab of a long score no longer holds it up either (about a second for 8 tracks and
+  190 bars).
+- The window is there at once when the app starts with a song; the song opens in it. A large TAB song could take half a
+  minute with nothing to see.
 - Opening a song on a network share whose PC is off no longer freezes the app. Windows can look for the file for several
   seconds; the rest keeps running meanwhile, and Cancel or Esc in the "Opening…" window ends the wait.
 

@@ -50,9 +50,9 @@ def run(st, name, args):
         return {"error": f"no tool {name!r} (tools: {', '.join(TOOLS)})"}
     t0 = time.time()
     try:
-        from .server import Handler
+        from .server import Handler, working
         # Serialize project switches with agent edits so an edit cannot land on the old song.
-        with Handler.song_lock:
+        with Handler.song_lock, working(f"agent: {name.replace('_', ' ')}"):
             if st is None and name not in ('project_status', 'create_project', 'import_project', 'open_project'):
                 raise ValueError("no song is open in the app")
             if st is not None and st.closed:
@@ -1590,6 +1590,7 @@ def measure(st, a):
     from . import dsp
     from .measure import RATE, patch_it, solo_audio
     from .openmpt import LoadedModule
+    from .server import progress
     by_channel = _boolean(a, "by_channel")
     with st.lock:
         st._need_compiled()
@@ -1671,8 +1672,11 @@ def measure(st, a):
             return dsp.octave_powers(alone, RATE)[:, :-1]                      # over 16 kHz it holds the mixer's images
 
         on = [c for c in range(nch) if c not in silenced]
+        parts = []
         with ThreadPoolExecutor(4) as pool:  # four at once: the app answers no request while a tool runs
-            parts = list(pool.map(powers, on))
+            for p in pool.map(powers, on):
+                parts.append(p)
+                progress(len(parts), len(on))
         out["by_channel"] = []
         for c, p in zip(on, parts):
             sounds = float((p.sum(axis=1) > 1e-7).mean() * m["seconds"])

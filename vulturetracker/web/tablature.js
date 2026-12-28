@@ -1562,7 +1562,7 @@
     registerLyricsEngraving();
     registerCompactEngraving();
     let view = null, clock = null, playbackClockPlan = null, playbackClock = null, track = '', voice = 0, at = [0, 1], string = 1, chosen = null;
-    let written = {value: 4, dots: 0, tuplet: [1, 1]}, pending = '', busy = false, destroyed = false;
+    let written = {value: 4, dots: 0, tuplet: [1, 1]}, pending = '', busy = false, destroyed = false, drawFrom = 0, drawMs = 0;
     let freeRequested = false;
     let lastDigit = null, fretChain = Promise.resolve(), saving = Promise.resolve();
     let fretJob = null, fretContext = '', fretEpoch = 0;
@@ -3965,12 +3965,16 @@
       selectedBeats.clear(); selectedNotes.clear(); rangeSelection = []; selectionAnchor = null;
       string = Math.min(string, spec().tuning.length);
     }
-    function engrave() {
+    function engrave(ready = false) {
       showViewPreferences();
       const preview = rawPreview();
       if ((!spec() && !preview) || !view?.pattern) { api?.destroy(); api = null; renderKey = ''; renderedBeats = []; tabHits = []; staffHits = []; scoreHost.replaceChildren(); root.querySelector('.vt-tab-meter').textContent = ''; return; }
       const key = JSON.stringify([view.score, view.orders, view.rows, view.pattern_names, view.tempo, view.tempos, view.lyrics, track, viewPrefs,
         preview ? [view.raw_positions, view.rows_per_beat, view.staff_groups, previewChannel] : null]); if (key === renderKey) return;
+      if (drawMs > 500 && host.drawing && !ready) {  // it holds the page up again: the host's bar goes on the screen first
+        renderKey = ''; renderedBeats = []; tabHits = []; staffHits = []; delete scoreHost.dataset.bars;
+        host.drawing().then(() => { if (!destroyed) engrave(true); }); return;
+      }
       renderKey = key;
       if (!window.alphaTab) { scoreHost.textContent = 'Score renderer unavailable. Local alphaTab assets must be loaded.'; return; }
       try {
@@ -3997,11 +4001,13 @@
           // alphaTab reuses surface children by index. Keep our overlays out
           // while it replaces SVG parts (including its attribution footer).
           api.renderStarted.on(() => {
+            drawFrom = performance.now();
             editCaret.remove(); scoreCursor.remove();
             scoreHost.querySelectorAll('.vt-tab-selection').forEach(el => el.remove());
           });
           let layoutErrorText = '';
           api.postRenderFinished.on(() => {
+            drawMs = performance.now() - drawFrom;
             const error = textLayoutError(api), surface = scoreHost.querySelector('.at-surface');
             if (surface) surface.hidden = !!error;
             if (error) { status(error); layoutErrorText = error; tabHits = []; staffHits = []; scoreCursor.hidden = editCaret.hidden = true; return; }
@@ -4524,7 +4530,7 @@
       const run = ++generation; printButton.disabled = true; imagesReady(false); pages.replaceChildren();
       api?.destroy(); api = null; renderHost.replaceChildren();
       if (!timeline || !form.reportValidity()) return;
-      status.textContent = 'Rendering the full score…';
+      status.textContent = 'Rendering the full score…'; status.append(document.createElement('progress'));
       try {
         const selected = [...form.querySelectorAll('input[name=track]:checked')].map(input => input.value);
         if (!selected.length) throw new Error('Choose at least one track.');
@@ -4709,7 +4715,7 @@
     for (const button of imageButtons) button.addEventListener('click', async () => {
       if (button.disabled) return;
       const run = generation, format = button.dataset.print, index = +field('imagePage').value;
-      imagesReady(false); status.textContent = `Preparing page ${index + 1} ${format.toUpperCase()}…`;
+      imagesReady(false); status.textContent = `Preparing page ${index + 1} ${format.toUpperCase()}…`; status.append(document.createElement('progress'));
       try {
         const data = await pageImage(format, index);
         if (destroyed || generation !== run) return;

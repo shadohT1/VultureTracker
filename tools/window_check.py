@@ -68,7 +68,7 @@ def run(steps, port, timeout):
 
         def wait(code):  # by the clock: a hidden page may draw no frames
             page.wait_for_function(code, polling=50, timeout=timeout * 1000)
-        wait("typeof S !== 'undefined' && S && S.song && S.song.facts")
+        wait("typeof S !== 'undefined' && S?.song?.facts && !$('song-loading').open")  # the page opens the song
         good = True if steps else tour(page, wait)
         for kind, arg in steps:
             if kind == "js":

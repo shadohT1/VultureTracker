@@ -1387,7 +1387,10 @@ def _start_headless(cmd, song, timeout, port, working, log, env, run_dir, launch
                 raise OSError('running.json does not name this port yet')
             _, body = get(base + '/api/state', token=token)
             state = json.loads(body)
-            break
+            if state.get('song') or not song:
+                break
+            state = None
+            raise ValueError('the window is there, but its page has not opened the song yet')
         except (OSError, ValueError):
             time.sleep(0.5)
     if state is None and not fails:

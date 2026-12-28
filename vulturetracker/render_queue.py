@@ -83,6 +83,14 @@ class RenderQueueMixin:
             g._atomic(out, g.wav_bytes(x[:2].T.tobytes(), w.rate))
         return str(out)
 
+    def loudness(self, r):
+        """The loudness of the ready render `r` (mix_numbers); None until the worker has measured it: a whole song takes
+        seconds, and a snapshot holds the lock every request needs."""
+        if "numbers" not in r:
+            r["numbers"] = None
+            self._put(2, ("numbers", r))
+        return r["numbers"]
+
     def meter_key(self):
         g = _gui()
         return g.hashlib.sha1(f"{self.ckey()}|{g.json.dumps(self.mix(), sort_keys=True)}".encode()).hexdigest()[:16]
@@ -115,6 +123,8 @@ class RenderQueueMixin:
                     f = self.cache_dir / f"{k}.wav"
                     if f.exists():
                         self.renders[k] = {"status": "ready", "file": str(f), "error": None, "peak": g._peak(f.read_bytes()[44:])}
+                        if c is None or c == self.want:
+                            self.loudness(self.renders[k])
                     else:
                         self.renders[k] = {"status": "queued", "file": str(f), "error": None}
                         self._put(1 if c == self.want else 2 if c is None else 3, (k, c))
@@ -173,7 +183,7 @@ class RenderQueueMixin:
             job = self.jobs.get()[2]
             if job[0] == "close":
                 return
-            if job[0] in ("export", "build", "meters", "recipe", "fetch", "synthesis"):
+            if job[0] in ("export", "build", "meters", "numbers", "recipe", "fetch", "synthesis"):
                 try:
                     if job[0] == 'export':
                         from .export import run
@@ -182,6 +192,8 @@ class RenderQueueMixin:
                         self._build(job[1])
                     elif job[0] == "meters":
                         self._meters(job[1])
+                    elif job[0] == "numbers":
+                        job[1]["numbers"] = g.mix_numbers(job[1]["file"])
                     elif job[0] == "synthesis":
                         g.agent.agent_sounds.render_job(self, job[1])
                     elif job[0] == "recipe":
@@ -223,12 +235,16 @@ class RenderQueueMixin:
                     if self.key(cand) != k:
                         self.renders.pop(k, None)
                         continue
-                    self.renders.setdefault(k, {"file": str(out), "error": None}).update(status="ready", file=str(out), peak=g._peak(pcm))
-                if cand is None or cand == self.want:
-                    g.mix_numbers(out)  # measured now, so the page's next poll does not wait for it
+                    r = self.renders.setdefault(k, {"error": None})
+                    r.update(status="ready", file=str(out), peak=g._peak(pcm))
+                    if cand is None or cand == self.want:
+                        self.loudness(r)  # measured next, ahead of the meters
                 self._prune()
             except Exception as e:  # noqa: BLE001 - shown in the UI, worker must survive
                 with self.lock:
+                    if self.key(cand) != k:  # changed meanwhile: an undo back to it renders it again, not this failure
+                        self.renders.pop(k, None)
+                        continue
                     self.renders.setdefault(k, {"file": str(self.cache_dir / f"{k}.wav")}).update(status="failed", error=f"{type(e).__name__}: {e}")
 
     def _job_failed(self, job, error):

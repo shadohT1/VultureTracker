@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="vt-token" content=""><meta name="referrer" content="no-referrer"><title>VultureTracker</title><link rel="icon" href="/icon.png">
+<html lang="en"><head><meta charset="utf-8"><meta name="vt-token" content=""><meta name="vt-open" content=""><meta name="referrer" content="no-referrer"><title>VultureTracker</title><link rel="icon" href="/icon.png">
 <link rel="stylesheet" href="/web/tablature.css">
 <style>
 :root{--bg:#0a0c0d;--panel:#14171a;--panel2:#0e1113;--bar:#161a1c;--ink:#d6dcdf;--dim:#79848a;--mid:#8d979c;--hi:#e4eaed;--acc:#7ee787;--accd:#1f3a26;--blue:#5f7d94;--amber:#d9a441;--red:#d7726a;--mono:ui-monospace,'SF Mono',Menlo,Consolas,monospace;--stemsw:380px}
@@ -48,6 +48,8 @@ input:focus{box-shadow:inset 0 0 0 1px #3c5c46}
 .rej{padding:3px 7px;cursor:pointer;font-size:9.5px;letter-spacing:.1em;font-weight:700;color:var(--dim);background:#0f1416}.rej.on{color:var(--red)}
 .note{flex:1;min-width:0;padding:5px 8px;font-size:11px}
 .bar{flex:1;height:5px;background:#0b0e0f}.bar i{display:block;height:100%;background:var(--acc);width:40%;animation:pulse 1s infinite alternate}@keyframes pulse{from{opacity:.4}to{opacity:1}}
+#busy{inset:72px auto auto 50%;translate:-50%;width:360px;margin:0;padding:8px 12px 10px;border:1px solid #2a3135;background:var(--panel);color:var(--ink);box-shadow:0 6px 24px #000a;pointer-events:none}
+#busy div{display:flex;justify-content:space-between;gap:12px}#busy-what{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#busy-what::first-letter{text-transform:uppercase}.busy-time{font:11px var(--mono);color:var(--dim);white-space:nowrap}
 .fail{margin-top:8px;display:flex;align-items:flex-start;gap:8px;padding:7px 8px;background:#1d1414;font:10.5px/1.5 var(--mono);color:#e0a09a}.fail b{font-family:inherit;color:var(--red);letter-spacing:.1em;font-size:10px;flex:none}
 .bottom{flex:none;display:grid;grid-template-columns:36px minmax(0,1fr) auto;align-items:center;gap:6px 14px;padding:8px 12px;background:var(--bar);box-shadow:inset 0 1px 0 #2a3135}
 .bottom>.play{grid-row:1 / 3}.transport-track{display:flex;flex-direction:column;gap:5px;min-width:0}
@@ -797,8 +799,9 @@ option.hascand{color:var(--acc);font-weight:700}
   <button onclick="$('transcribe-dialog').close()">Close</button>
 </dialog>
 <dialog id="song-loading" aria-labelledby="song-load-label" aria-busy="true" oncancel="if($('song-load-cancel').hidden)event.preventDefault()" onclose="if(!this.open)$('song-load-cancel').click()" onkeydown="event.stopPropagation()" style="background:var(--panel);color:var(--ink);border:1px solid var(--line)">
-  <p id="song-load-label" role="status"></p><progress aria-label="Loading"></progress> <button id="song-load-cancel" hidden>Cancel</button>
+  <p id="song-load-label" role="status"></p><progress aria-label="Loading"></progress> <span class="busy-time" aria-hidden="true"></span> <button id="song-load-cancel" hidden>Cancel</button>
 </dialog>
+<div id="busy" popover="manual"><div><span id="busy-what" role="status"></span><span class="busy-time" aria-hidden="true"></span></div><progress aria-label="Progress"></progress></div>
 <dialog id="collection-dialog" style="background:var(--panel);color:var(--ink);border:1px solid var(--line);width:900px;max-width:90vw;max-height:85vh;overflow:auto" onkeydown="event.stopPropagation()">
   <h3>Score collection</h3>
   <p>Browse local songs and tabs. Each conversion writes a new folder; originals and existing outputs are kept.</p>
@@ -837,7 +840,39 @@ option.hascand{color:var(--acc);font-weight:700}
 // this launch's API token (the server writes it into the meta tag): every fetch of the app's own paths sends it, and
 // tok() adds it to what an <audio> or <img> loads by URL, since those send no header
 const TOKEN=document.querySelector('meta[name=vt-token]').content,tok=u=>u+(u.includes('?')?'&':'?')+'token='+TOKEN;
-{const f=window.fetch;window.fetch=(u,o={})=>typeof u==='string'&&u.startsWith('/')&&!u.startsWith('//')?f(u,{...o,headers:{...o.headers,'X-VT-Token':TOKEN}}):f(u,o)}
+// The bar whenever the app makes the user wait: a request still open after half a second (a poll: a second and a half)
+// shows it, with what the server is doing (/api/busy) and how far that is, or how long the same took last time. It stays
+// until nothing has been open for a moment, so not only for an edit but for the reading of its result. #song-loading, when
+// it is open, shows it instead; a Windows dialog, which waits for the user, needs none.
+const OPEN=new Set(),BUSY={es:null,job:null,t0:0,idle:0,took:{}};
+try{BUSY.took=JSON.parse(localStorage.took||'{}')}catch(e){}
+{const f=window.fetch;window.fetch=(u,o={})=>{if(typeof u!=='string'||!u.startsWith('/')||u.startsWith('//'))return f(u,o);
+  const r={t:performance.now(),ticks:0,limit:/^\/api\/(state|uistate|selection|sounding|rec|library)\b/.test(u)?1500:500};
+  if(!/^\/api\/(meters|transcribe|transcription-status)\b/.test(u))OPEN.add(r);  // nobody waits for the meters; a transcription has its own bar
+  return f(u,{...o,headers:{...o.headers,'X-VT-Token':TOKEN}}).finally(()=>OPEN.delete(r))}}
+function busyTook(){const k=BUSY.job?.key;if(!k)return;const m=BUSY.took;delete m[k];m[k]=Math.round(performance.now()-BUSY.t0)/1000;
+  const old=Object.keys(m);if(old.length>200)delete m[old[0]];try{localStorage.took=JSON.stringify(m)}catch(e){}}
+function busyJob(j){if(!j.since)return;  // {}: the result is on its way
+  if(j.since!==BUSY.job?.since){busyTook();BUSY.t0=performance.now()-j.seconds*1000}BUSY.job=j}
+function busyDraw(){const j=BUSY.job,strip=$('busy'),load=$('song-loading'),on=!!BUSY.es&&j?.what!==null,box=on?load.open?load:strip:null;
+  const show=box===strip&&(!!j||BUSY.asked&&performance.now()-BUSY.t0>900);if(show!==strip.matches(':popover-open'))strip.togglePopover(show);
+  for(const el of [strip,load]){const bar=el.querySelector('progress'),t=el.querySelector('.busy-time');
+    if(el!==box){bar.removeAttribute('value');t.textContent='';continue}
+    const s=(performance.now()-BUSY.t0)/1000,usual=BUSY.took[j?.key];
+    if(j?.total)bar.value=j.done/j.total;else if(usual)bar.value=Math.min(.95,s/usual);else bar.removeAttribute('value');
+    t.textContent=j?.total?`${j.done} of ${j.total} · ${Math.floor(s)} s`:usual>=1?`${Math.floor(s)} of about ${Math.round(usual)} s`:Math.floor(s)+' s'}
+  const what=j?.what||'working';if($('busy-what').textContent!==what)$('busy-what').textContent=what}
+// Ticks and not the clock: while the page itself is held up, as by drawing a long score, answers wait and the bar stays.
+function busyTick(){const late=[...OPEN].filter(r=>++r.ticks*100>r.limit);
+  BUSY.asked=late.some(r=>r.limit<1500);  // the page's own questions alone show a bar only for work the app names
+  BUSY.idle=OPEN.size?0:BUSY.idle+1;
+  if(!BUSY.es&&late.length){BUSY.job=null;BUSY.t0=Math.min(...late.map(r=>r.t));BUSY.es=new EventSource(tok('/api/busy'));BUSY.es.onmessage=e=>busyJob(JSON.parse(e.data))}
+  else if(BUSY.es&&BUSY.idle>3){BUSY.es.close();BUSY.es=null;busyTook();busyDraw()}
+  if(BUSY.es)busyDraw()}
+setInterval(busyTick,100);
+// The page's own work is about to hold it up, without a request: the bar goes on the screen first, then the promise lets that work begin.
+function busyNow(what){const r={t:performance.now(),ticks:0,limit:0};OPEN.add(r);busyTick();busyJob({what,key:`${what} ${S.song?.path}`,since:r.t,seconds:0});busyDraw();
+  return new Promise(go=>setTimeout(()=>{OPEN.delete(r);go()},50))}
 let S=null,sel=null,solo=false,filter='all',sort='added',diffId=null,focus=null,PAT={key:null,rows:null,order:-1,active:[],row:-2};
 let hexRows=false;try{hexRows=localStorage.hexrows==='1'}catch(e){}
 // UI SCALE: the whole page zoomed (CSS zoom: the fonts are fixed px and the app window has no Ctrl+wheel or Ctrl+= zoom)
@@ -879,9 +914,9 @@ async function withSongLoad(label,action){
   try{return await action()}catch(e){alert(e.message)}finally{dialog.close()}
 }
 async function openSong(p){if(!p)return;return withSongLoad('Opening '+p.split(/[\\/]/).pop()+'…',async()=>{
-  await EDQ.chain;const stop=$('song-load-cancel'),open=look=>fetch('/api/open',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({path:p,look})}).then(r=>r.json());
+  await EDQ.chain;const stop=$('song-load-cancel'),left=new AbortController(),open=look=>fetch('/api/open',{method:'POST',signal:left.signal,headers:{'content-type':'application/json'},body:JSON.stringify({path:p,look})}).then(r=>r.json());
   // first only a look for the file, which Cancel and Esc leave: while the PC that has it is off, Windows looks for seconds
-  let j=await Promise.race([open(true),new Promise(leave=>{stop.onclick=()=>leave(null);stop.hidden=false})]).finally(()=>{stop.onclick=null;stop.hidden=true});
+  let j=await Promise.race([open(true),new Promise(leave=>{stop.onclick=()=>{leave(null);left.abort()};stop.hidden=false})]).finally(()=>{stop.onclick=null;stop.hidden=true});
   if(!j)return;if(!j.error)j=await open(false);
   if(j.error)alert(j.error);else{resetPlayer();await refresh();toggle('start',false);if(faOn())faOpen();return true}})}
 let takeSession=null,takeSongs={},takePending=null;
@@ -1852,7 +1887,7 @@ function scoreRefresh(){if(SCORE.pending)return SCORE.pending.then(()=>scoreRefr
       SCORE.editor=VultureTab.mount($('tab-editor'),{commit:scoreCommit,command:scoreCommand,undo:patUndo,refresh:scoreRefresh,
         trackChanged:id=>{if($('part-sound-track').value!==id)partSoundSelected()},
         followAllowed:()=>!EDIT&&!EDQ.n&&!document.querySelector('dialog[open]'),
-        isPlaying:()=>LV.playing||!audio.paused,
+        isPlaying:()=>LV.playing||!audio.paused,drawing:()=>busyNow('drawing the score'),
         printPreview:({previewChannel=-1}={})=>{const view=SCORE.view;if(!view)throw new Error('Load the score before printing');
           const frame=$('score-print-frame'),dialog=$('score-print-dialog');
           frame.onload=()=>frame.contentDocument.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();dialog.close()}});
@@ -2319,7 +2354,8 @@ function agSelection(){const f=S.song&&S.song.facts;if(!f)return null;const o=f.
 function agSelText(s){if(!s)return '';const f=S.song.facts,ch=s.channels[0]===s.channels[1]?`${pad(s.channels[0]+1)} ${f.channels[s.channels[0]]||''}`:`channels ${pad(s.channels[0]+1)}–${pad(s.channels[1]+1)}`;
   return `${ch} · pattern ${s.pattern} (order ${s.order}) · rows ${pad(s.rows[0])}–${pad(s.rows[1])}`}
 function agSyncSel(){const s=agSelection(),k=JSON.stringify(s);if(k===AG.sel)return;AG.sel=k;clearTimeout(AG.selT);
-  AG.selT=setTimeout(()=>fetch('/api/selection',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({selection:s})}).catch(()=>{}),250);if(document.body.classList.contains('agent-on'))renderAgent()}
+  const send=()=>{AG.selT=setTimeout(()=>{if(AG.telling)return send();AG.telling=true;  // one at a time: a busy app answers late
+    fetch('/api/selection',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({selection:s})}).catch(()=>{}).finally(()=>{AG.telling=false})},250)};send();if(document.body.classList.contains('agent-on'))renderAgent()}
 async function agSend(text){if(S.chat&&S.chat.busy)return;const input=$('ag-in').value,t=(text||input).trim();if(!t)return;const s=agSelection();
   const r=await act('chat',{text:t,context:SEL?agSelText(s):null});if(!r.error&&!text&&$('ag-in').value===input)$('ag-in').value=''}
 function agFields(){return {provider:$('ag-provider').value,model:$('ag-model').value,base_url:$('ag-base').value,effort:$('ag-effort').value}}
@@ -3208,7 +3244,8 @@ async function ptPreview(action){$('pt-msg').textContent='rendering…';const r=
   const b=await r.blob();if(PTA.src)URL.revokeObjectURL(PTA.src);PTA.src=URL.createObjectURL(b);PTA.play().catch(()=>{});$('pt-msg').textContent=action==='preview'?'playing the picture':'playing slot '+pad(+$('pt-fslot').value)+' through the picture'}
 async function ptAct(action){$('pt-msg').textContent='writing…';const r=await fetch('/api/paint',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(ptBody(action))}),j=await r.json();
   $('pt-msg').textContent=(j.error||j.report||'').replace(/^\w+: /,'');refresh()}
-setSpeed(speed);withSongLoad('Loading VultureTracker…',refresh);setInterval(agReportUI,1000);setInterval(()=>{const a=document.activeElement;if((a.tagName!=='INPUT'||a.type==='range')&&Date.now()-lastInput>500)refresh()},1000);
+setSpeed(speed);{const first=document.querySelector('meta[name=vt-open]').content;first?openSong(first):withSongLoad('Loading VultureTracker…',refresh)}
+setInterval(agReportUI,1000);setInterval(()=>{const a=document.activeElement;if(!stateRefreshing&&(a.tagName!=='INPUT'||a.type==='range')&&Date.now()-lastInput>500)refresh()},1000);
 function workflowDiff(title,help,lines,label,action){
   $('workflow-title').textContent=title;$('workflow-help').textContent=help;
   $('workflow-diff').textContent=(lines||[]).join('\n')||'No text changes.';

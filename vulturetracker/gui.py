@@ -1142,11 +1142,14 @@ class State(RenderQueueMixin):
         if type(whole) is not bool:
             raise ValueError('whole must be a boolean')
         candidate = str(Path(cand).resolve()) if cand else None
+        text = self.text
+        base = api.from_yaml(text)  # seconds for a large song: not under the lock, which every request needs
         with self.lock:
             if self.closed:
                 raise ValueError('The song was closed before playback preparation')
-            text, revision, song_path = self.text, self.text_sha(), str(self.song_path)
-            base = api.from_yaml(text)
+            if self.text != text:
+                raise ValueError('Playback inputs changed during preparation; retry with the current song and mix')
+            revision, song_path = self.text_sha(), str(self.song_path)
             if not isinstance(base, dict):
                 raise ValueError('Playback requires a song mapping')
             slot, orders = self.slot, copy.deepcopy(self.orders)
@@ -4469,8 +4472,8 @@ class State(RenderQueueMixin):
                 "match": bool(self.meta.get("match_level")),
                 "muted": sorted(set(self.meta.get("muted") or [])), "solo": self.meta.get("solo"),
                 "own": {"key": ok, "status": own["status"], "error": own.get("error"), "peak": own.get("peak"),
-                        "numbers": mix_numbers(own["file"]) if own["status"] == "ready" else None},
-                "chosen_numbers": next((mix_numbers(self.renders[c["key"]]["file"]) for c in cands
+                        "numbers": self.loudness(own) if own["status"] == "ready" else None},
+                "chosen_numbers": next((self.loudness(self.renders[c["key"]]) for c in cands
                                         if c["path"] == self.want and c["status"] == "ready"), None),
                 "mix": self.mix(), "meters": self.meters, "voice": voice, "spec": {"db": SPEC_DB, "stops": SPEC_STOPS, "nyquist": RATE / 2},
                 "source_pan_channels": sorted({ch for track in self.song.get('score', {}).get('tracks', {}).values()
@@ -4540,6 +4543,12 @@ def serve(song_path=None, port=0, open_browser=True, window=True):
     """Serve the UI. With pywebview installed (and `window`), it opens in a native window; else the default
     browser. `song_path` may be None: the UI then starts on its open-a-song screen."""
     start_log()
+    # Threads hand Python over to each other at this interval, but Windows rounds the wait up to its 16 ms timer: while a
+    # large song rendered in the background, each file call of a request waited that long, so the page 1 to 2 s.
+    sys.setswitchinterval(0.001)
+    if sys.platform == "win32":
+        import ctypes
+        ctypes.windll.winmm.timeBeginPeriod(1)
     for p in server.LOCKS.glob("*.lock"):  # left by sessions that ended (the system let go of their locks)
         f = lock_file(p)
         if f:
@@ -4548,8 +4557,10 @@ def serve(song_path=None, port=0, open_browser=True, window=True):
                 p.unlink()
             except OSError:  # another app window took it this moment
                 pass
-    if song_path:
+    if song_path and not open_browser:
         server.Handler.open_song(song_path)
+    elif song_path:  # a large song takes seconds: the page opens it, so there is a window at once, with a bar and any error
+        server.Handler.first_song = os.path.abspath(song_path)
     srv = server.make_server(port)
     url = f"http://127.0.0.1:{srv.server_address[1]}/?token={srv.token}"
     threading.Thread(target=srv.serve_forever, daemon=True).start()

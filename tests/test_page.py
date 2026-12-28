@@ -207,7 +207,7 @@ class TestPage(unittest.TestCase):
                     page.evaluate("tab('pattern')")
                     page.wait_for_function("PAT.rows && PAT.rows.length === 4")
                     # PASTEKEY: Ctrl+V waits for the browser's paste event (or 300 ms) before it edits anything
-                    settle = lambda: page.wait_for_function("EDQ.n === 0 && PAT.key !== null && !PASTEKEY")  # noqa: E731
+                    settle = lambda: page.wait_for_function("EDQ.n === 0 && PAT.key && PAT.revision && !PASTEKEY")  # noqa: E731
                     page.evaluate("document.activeElement && document.activeElement.blur()")
                     page.keyboard.press("Control+Space")  # edit mode
                     page.evaluate("$('lv-oct').value = 5; setCursor(0, 1, 0, 0)")
@@ -653,6 +653,7 @@ class TestPage(unittest.TestCase):
                 page.wait_for_function("!$('song-loading').open", timeout=5000)
                 self.assertEqual(page.evaluate("fetch('/api/state').then(r => r.json()).then(j => j.song.path)"),
                                  str(st.song_path))
+                page.wait_for_function("!OPEN.size && !BUSY.es", timeout=5000)  # nor does the page wait for it, with a bar
             self.assertIs(server.Handler.state, st)
             # a song that is there opens as before, and its window closing (told a frame later) does not leave the next look
             self.assertTrue(page.evaluate("async ([here, share]) => { const ok = await openSong(here); openSong(share); return ok }",
@@ -665,6 +666,98 @@ class TestPage(unittest.TestCase):
             page.wait_for_function("!$('song-loading').open", timeout=5000)
             self.assertEqual(len(dialogs), 1)
             self.assertIn("The network path was not found", dialogs[0])
+
+    @page_fixture.skip_without_playwright
+    def test_a_bar_for_every_wait(self):
+        """A request still open after half a second shows a bar: what the app is doing, and how far that is, or how long it took
+        the last time. It goes once the result is there. Quick requests, an open Windows dialog and the page's own questions
+        show none, and those questions do not pile up while the app is busy."""
+        from vulturetracker import agent
+        go, edit, look = threading.Event(), gui.State.song_edit, gui.State.snapshot
+        self.addCleanup(go.set)
+
+        def slow(st, *args, **kw):
+            go.wait(20)
+            return edit(st, *args, **kw)
+
+        def tool(st, args):
+            server.progress(3, 8)
+            go.wait(20)
+            return {"ok": True}
+        window = mock.Mock()
+        window.create_file_dialog.side_effect = lambda *a, **k: go.wait(20) and None
+        up, tempo = "$('busy').matches(':popover-open')", "songEdit([{op: 'module', key: 'tempo', value: %d}])"
+        said = "[$('busy-what').textContent, $('busy').querySelector('.busy-time').textContent, $('busy').querySelector('progress').position]"
+        with page_fixture.open_page(clear_storage=("took",)) as (page, st, _d):
+            page.evaluate("window.UPS = 0; $('busy').addEventListener('toggle', e => { UPS += e.newState === 'open' })")
+            with mock.patch.object(gui.State, "song_edit", lambda st, *a, **k: (time.sleep(0.2), edit(st, *a, **k))[1]):
+                took = page.evaluate("async () => { const t = performance.now(); await %s; return performance.now() - t }" % (tempo % 99))
+            if took < 500:  # on a slow machine even this edit may need the bar
+                self.assertEqual(page.evaluate("UPS"), 0)
+            page.evaluate("UPS = 0")
+            with mock.patch.dict(sys.modules, {"webview": mock.Mock()}), mock.patch.object(server.Handler, "window", window):
+                page.evaluate("() => { act('sf2presets', {browse: true}) }")
+                page.wait_for_timeout(1500)
+                window.create_file_dialog.assert_called_once()
+                go.set()
+                page.wait_for_function("!OPEN.size && !BUSY.es", timeout=5000)
+            with mock.patch.object(gui.State, "snapshot", lambda st, *a, **k: (time.sleep(2.2), look(st, *a, **k))[1]):
+                page.wait_for_function("[...OPEN].some(r => r.ticks > 18)", timeout=9000)  # late, but nobody asked for it
+            self.assertEqual(page.evaluate("UPS"), 0)
+            with mock.patch.object(gui.State, "song_edit", slow):
+                for time_text, moves in ((r"\d+ s", True), (r"\d+ of about \d+ s", False)):
+                    go.clear()
+                    page.evaluate(f"() => {{ {tempo % 98} }}")  # not waited for
+                    page.wait_for_function(f"{up} && $('busy').querySelector('.busy-time').textContent[0] > 0", timeout=5000)
+                    what, shown, place = page.evaluate(said)
+                    self.assertEqual(what, "song: module")
+                    self.assertRegex(shown, f"^{time_text}$")
+                    self.assertEqual(place < 0, moves, "a bar that only moves has no place")
+                    # the result holds the page up when it is there, as drawing a long score does: the bar stays through that
+                    page.evaluate("""() => { window.STAYED = null; const there = setInterval(() => {
+                        if (OPEN.size || EDQ.n || stateRefreshing) return;
+                        clearInterval(there);
+                        setTimeout(() => { const t = performance.now(); while (performance.now() - t < 600);
+                            setTimeout(() => { STAYED = $('busy').matches(':popover-open') }, 20) }, 120) }, 10) }""")
+                    go.set()
+                    page.wait_for_function("STAYED !== null", timeout=9000)
+                    self.assertTrue(page.evaluate("STAYED"))
+                    page.wait_for_function(f"!{up} && !EDQ.n && !BUSY.es", timeout=5000)
+            page.evaluate("tab('pattern')")
+            page.wait_for_function("PAT.rows && PAT.order === 0")
+            go.clear()
+            with mock.patch.dict(agent.TOOLS, {"measure": ("", {}, tool)}):  # nobody clicks: the page's own questions wait
+                work = threading.Thread(target=agent.run, args=(st, "measure", {}), daemon=True)
+                work.start()
+                page.wait_for_function(up, timeout=8000)
+                page.evaluate("[1, 2, 3].forEach(row => setTimeout(() => { CUR.row = row; agSyncSel() }, row * 500))")
+                page.wait_for_timeout(2500)
+                what, shown, place = page.evaluate(said)
+                self.assertEqual((what, place), ("agent: measure", 3 / 8))
+                self.assertRegex(shown, r"^3 of 8 · \d+ s$")
+                self.assertLessEqual(page.evaluate("OPEN.size"), 3)  # the state, the page's own and the selection
+                go.set()
+                work.join(5)
+            page.wait_for_function(f"!{up} && !BUSY.es", timeout=5000)
+
+    @page_fixture.skip_without_playwright
+    def test_the_page_opens_the_song_given_at_the_start(self):
+        """The window is there first; its page opens the song the app was started with. One that is gone is said on the start
+        screen."""
+        self.addCleanup(setattr, server.Handler, "first_song", None)
+        with page_fixture.open_page() as (page, st, d):
+            said = []
+            page.on("dialog", lambda dlg: (said.append(dlg.message), dlg.dismiss()))
+            for song, done in ((d / "gone.yaml", "$('startmodal').classList.contains('on')"),
+                               (d / "song.yaml", "S?.song?.facts && !$('startmodal').classList.contains('on')")):
+                server.Handler.state, server.Handler.first_song = None, str(song)
+                page.reload()
+                page.wait_for_function(f"typeof S !== 'undefined' && S && !$('song-loading').open && {done}", timeout=15000)
+            self.assertEqual(len(said), 1)
+            self.assertIn("gone.yaml", said[0])
+            self.assertIsNot(server.Handler.state, st)
+            self.assertEqual(server.Handler.state.song_path.name, "song.yaml")
+            self.assertIsNone(server.Handler.first_song)
 
     @page_fixture.skip_without_playwright
     def test_an_effect_picked_by_name(self):
