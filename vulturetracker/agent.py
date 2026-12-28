@@ -1572,21 +1572,30 @@ def cancel_export(st, a):
 
 
 @tool("measure", "Render what the tryout plays (the song with the owner's unwritten faders) and measure it: integrated "
-      "loudness (LUFS, BS.1770), true peak (dBTP), sample peak, stereo correlation and loudness range (LRA, EBU), and "
+      "loudness (LUFS, BS.1770), true peak (dBTP), sample peak, stereo correlation, loudness range (LRA, EBU) and "
+      "`bands`, the level in each octave band (named by its ends in Hz; RMS in dBFS), and "
       "per play-order position (`per_order`) the highest short-term loudness (3 s) and the correlation. `channels` "
-      "(1-based) solo those; `orders` [start, stop) limits it to those play-order positions. Returns the change since "
+      "(1-based) solo those; `orders` [start, stop) limits it to those play-order positions. `by_channel` adds each "
+      "sounding channel alone, up to 16 kHz: the seconds it sounds and its levels, averaged over the whole scope like the "
+      "song's, so rests count; and `overlaps`: per band the three pairs of channels that fill it together for longest, "
+      "in seconds, compared moment by moment (both within 10 dB of the loudest channel there, near-empty moments left "
+      "out). Returns the change since "
       "the last measure of the same scope, so measure before and after an edit. Numbers only: they are not listening.",
       {"channels": {"type": "array", "items": {"type": "integer"}},
-       "orders": {"type": "array", "items": {"type": "integer"}, "minItems": 2, "maxItems": 2}})
+       "orders": {"type": "array", "items": {"type": "integer"}, "minItems": 2, "maxItems": 2},
+       "by_channel": {"type": "boolean"}})
 def measure(st, a):
+    from concurrent.futures import ThreadPoolExecutor
     import numpy as np
     from . import dsp
-    from .measure import RATE, patch_it
+    from .measure import RATE, patch_it, solo_audio
     from .openmpt import LoadedModule
+    by_channel = _boolean(a, "by_channel")
     with st.lock:
         st._need_compiled()
         o = copy.deepcopy(st.facts["orders"])
-        nch = len(st.facts["channels"])
+        names = list(st.facts["channels"])
+        nch = len(names)
         orders_arg = a.get("orders")
         if orders_arg is not None:
             if not isinstance(orders_arg, list) or len(orders_arg) != 2:
@@ -1614,6 +1623,7 @@ def measure(st, a):
         else:
             mix = copy.deepcopy(st.mix())
             offset = 0
+    data = plan = snap = None
     if selected_native:
         from .export import snapshot, render
         snap = snapshot(base, st.base_dir, region=region, mix=mix, muted=silenced, tail=0)
@@ -1635,17 +1645,43 @@ def measure(st, a):
     else:
         per_order = [{"order": i, **dsp.span_numbers(series, o[i]["start"] - offset,
                       o[i]["start"] - offset + o[i]["seconds"])} for i in range(s, e)]
+    cut = slice(None)
     if orders_arg and not selected_native:
-        x = x[:, int(o[s]["start"] * RATE): int((o[e - 1]["start"] + o[e - 1]["seconds"]) * RATE)]
+        cut = slice(int(o[s]["start"] * RATE), int((o[e - 1]["start"] + o[e - 1]["seconds"]) * RATE))
+        x = x[:, cut]
     m = dsp.measure_mix(x, RATE)
+    m["bands"] = dsp.band_levels(dsp.octave_powers(x, RATE))
     scope = json.dumps({"channels": ch_arg, "orders": orders_arg}, sort_keys=True)
     with st.lock:
         prev = st.agent_measures.get(scope)
         st.agent_measures[scope] = m
-    out = {"numbers": m, "per_order": per_order, "scope": json.loads(scope)}
+    out = {"numbers": m}
     if prev:
         out["change_since_last"] = {k: round(m[k] - prev[k], 2) for k in ("lufs", "true_peak_dbtp", "peak_dbfs", "correlation")
                                     if m.get(k) is not None and prev.get(k) is not None}
+        out["change_since_last"]["bands"] = {b: round(v - prev["bands"][b], 1) for b, v in m["bands"].items()}
+    if by_channel:
+        if is_native and not selected_native:  # its plan is timed for the rate it is mixed at
+            bundle = st.prepared_playback(RATE, whole=True)
+            data, plan = patch_it(bundle['backing_it'], silenced), bundle['plan']
+
+        def powers(c):
+            alone = solo_audio(data, c, nch, plan=plan, snapshot=snap).T[:, cut][:, :x.shape[1]]
+            alone = np.pad(alone, ((0, 0), (0, x.shape[1] - alone.shape[1])))  # a score's solo ends with its own last note
+            return dsp.octave_powers(alone, RATE)[:, :-1]                      # over 16 kHz it holds the mixer's images
+
+        on = [c for c in range(nch) if c not in silenced]
+        with ThreadPoolExecutor(4) as pool:  # four at once: the app answers no request while a tool runs
+            parts = list(pool.map(powers, on))
+        out["by_channel"] = []
+        for c, p in zip(on, parts):
+            sounds = float((p.sum(axis=1) > 1e-7).mean() * m["seconds"])
+            if sounds:
+                out["by_channel"].append({"channel": c + 1, "name": names[c], "seconds": round(sounds, 1),
+                                          "db": round(float(10 * np.log10(p.sum(axis=1).mean())), 1), "bands": dsp.band_levels(p)})
+        out["overlaps"] = {b: [{"channels": [on[i] + 1, on[j] + 1], "seconds": t} for i, j, t in pairs]
+                           for b, pairs in dsp.band_overlaps(parts, m["seconds"]).items()} if parts else {}
+    out.update(per_order=per_order, scope=json.loads(scope))
     out["summary"] = f"{m['lufs']} LUFS, TP {m['true_peak_dbtp']} dBTP, corr {m['correlation']}, LRA {m['lra']} LU"
     return out
 

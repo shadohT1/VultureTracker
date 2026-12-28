@@ -538,6 +538,13 @@ class TestTablatureSync(unittest.TestCase):
         self.assertNotIn('error', measured)
         self.assertEqual([v['order'] for v in measured['per_order']], [0, 1, 0, 1])
         self.assertEqual([v['pass'] for v in measured['per_order']], [1, 1, 2, 2])
+        for scope in ({}, {'orders': [0, 2]}):
+            measured = agent.run(st, 'measure', {'by_channel': True, **scope})
+            self.assertNotIn('error', measured)
+            self.assertEqual([c['channel'] for c in measured['by_channel']], [1])  # the only one that plays: the song itself
+            alone, song = measured['by_channel'][0]['bands'], measured['numbers']['bands']
+            loudest = max(song, key=song.get)
+            self.assertAlmostEqual(alone[loudest], song[loudest], delta=0.2)
         with self.assertRaisesRegex(ValueError, 'disjoint'):
             api.measure(st.song, orders=[0, 1], base_dir=self.base, rate=8000)
         with self.assertRaisesRegex(ValueError, 'pass'):

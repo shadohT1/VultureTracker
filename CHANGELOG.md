@@ -15,6 +15,8 @@ What changed in each VultureTracker release (the GitHub release notes, without t
 - EFFECTS… in the Pattern tab, or the Menu key, lists the effects by name. The one you pick goes into the cell at the
   cursor and keeps the cell's value where it can. In the volume column the list has the volume commands. S70 to S7C, S90,
   S91 and SB0 now have a description each, also in the line above the pattern.
+- The agents' `measure` tool reports the level in each octave band. With `by_channel` it also gives each channel's, and
+  says which channels fill a band at the same moments.
 - An edit the song refuses no longer stays in its cell on the Pattern tab.
 - Opening a song on a network share whose PC is off no longer freezes the app. Windows can look for the file for several
   seconds; the rest keeps running meanwhile, and Cancel or Esc in the "Opening…" window ends the wait.

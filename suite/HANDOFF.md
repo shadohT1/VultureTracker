@@ -137,8 +137,9 @@ them), and the exe, the pip package and the zip hold it; `read_pattern` takes `f
 as OpenMPT does (`lvStep` in `gui.html`, `Song.step`, `playOn` and `takeOver` in `web/engine-core.js`) with OpenMPT's own
 code for it, the `vt_step` part of `tools/native-score-engine.patch`: `web/libopenmpt.wasm` was rebuilt for it, the Windows
 DLL was not, since nothing calls it there; EFFECTS… and the Menu key list the effects (`fxList`, `fxPick` and `fxFit` in
-`gui.html`; the texts are SONG_FORMAT.md's tables, one row per command); and Dettato's licence files, which the 1.12.0
-source lacks.
+`gui.html`; the texts are SONG_FORMAT.md's tables, one row per command); the agents' `measure` has octave bands
+(`octave_powers` and `band_overlaps` in `dsp.py`), per channel with `by_channel`, which renders each channel alone (12 s
+for Vantage's three minutes, all in one); and Dettato's licence files, which the 1.12.0 source lacks.
 
 **After a change to the page:** `python tools/window_check.py` opens the app's own window hidden and muted, in about five
 seconds, and checks F1 on every tab, or runs the steps it is given (`--help`). The browser tests do not use that window.

@@ -1366,6 +1366,7 @@ class AgentTests(unittest.TestCase):
         st.song_edit([{"op": "channel_add", "name": "C"}])
         second = agent.run(st, "measure", {})
         self.assertEqual(second["change_since_last"]["lufs"], 0.0)   # an empty channel changes nothing
+        self.assertEqual(set(second["change_since_last"]["bands"].values()), {0.0})
         solo = agent.run(st, "measure", {"channels": [1]})
         self.assertLess(solo["numbers"]["lufs"], first["numbers"]["lufs"])
         self.assertEqual([o["order"] for o in first["per_order"]], list(range(len(st.facts["orders"]))))
@@ -1373,6 +1374,30 @@ class AgentTests(unittest.TestCase):
         self.assertIn("lra", first["numbers"])
         part = agent.run(st, "measure", {"orders": [1, 2]})
         self.assertEqual([o["order"] for o in part["per_order"]], [1])
+
+    def test_measure_bands_by_channel(self):
+        st = self.state()
+        st.song_edit([{"op": "channel_add", "name": "Empty"}])
+        agent.run(st, "write_cells", {"pattern": "p2", "cells": [{"row": 0, "channel": 2, "cell": "C-5 02 ... ..."}]})
+        plain = agent.run(st, "measure", {})
+        self.assertFalse({"by_channel", "overlaps"} & set(plain))
+        full = agent.run(st, "measure", {"by_channel": True})
+        self.assertNotIn("error", full, full)
+        self.assertEqual(full["numbers"], plain["numbers"])
+        # A plays 262 Hz, then B's 880; the empty channel is left out
+        self.assertEqual([(c["channel"], c["name"]) for c in full["by_channel"]], [(1, "A"), (2, "B")])
+        a, b = (c["bands"] for c in full["by_channel"])
+        self.assertEqual((max(a, key=a.get), max(b, key=b.get)), ("250-500", "500-1k"))
+        self.assertAlmostEqual(a["250-500"], full["numbers"]["bands"]["250-500"], delta=0.2)  # all of the song's
+        self.assertLess(b["250-500"], a["250-500"] - 25)
+        pair = full["overlaps"]["500-1k"]
+        self.assertEqual([p["channels"] for p in pair], [[1, 2]])
+        self.assertTrue(0.2 < pair[0]["seconds"] < 0.5, pair)      # the second order, not channel 2's note in the first
+        part = agent.run(st, "measure", {"by_channel": True, "orders": [1, 2]})     # there A's channel plays B's sound too
+        self.assertEqual([max(c["bands"], key=c["bands"].get) for c in part["by_channel"]], ["500-1k", "500-1k"])
+        solo = agent.run(st, "measure", {"by_channel": True, "channels": [2]})
+        self.assertEqual([c["channel"] for c in solo["by_channel"]], [2])
+        self.assertEqual(solo["overlaps"], {})
 
     def test_selection_and_cue(self):
         st = self.state()
@@ -2084,7 +2109,7 @@ class NativeScoreAgentTests(unittest.TestCase):
 
     def test_measure_validation_and_offer_samples_guards(self):
         st = self.state(self.song())
-        for bad in ({"orders": [0]}, {"orders": [True, 1]}, {"channels": [99]}):
+        for bad in ({"orders": [0]}, {"orders": [True, 1]}, {"channels": [99]}, {"by_channel": "no"}):
             err = agent.run(st, "measure", bad)
             self.assertIn("error", err, bad)
         cand = self.base / "cand.wav"

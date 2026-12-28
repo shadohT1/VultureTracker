@@ -39,6 +39,46 @@ class MeasureTests(unittest.TestCase):
         n = np.random.default_rng(1).standard_normal((2, rate)) * 0.1
         self.assertLess(abs(dsp.measure_mix(n, rate)["correlation"]), 0.05)
 
+    def test_octave_bands(self):
+        rate = 44100
+        tone = sine(88.4, rate, 4, 0.5)                       # the middle of 62-125
+        got = dsp.band_levels(dsp.octave_powers(np.vstack([tone, tone]), rate))
+        self.assertAlmostEqual(got["62-125"], -9.0, delta=0.1)  # 0.5 of full scale is -6, a sine's RMS 3 under its peak
+        self.assertLess(max(v for b, v in got.items() if b != "62-125"), -9 - 30)  # what its sudden start and end spread
+        # out of phase (surround) it reads the same; in one channel alone half the power
+        self.assertEqual(dsp.band_levels(dsp.octave_powers(np.vstack([tone, -tone]), rate)), got)
+        self.assertAlmostEqual(dsp.band_levels(dsp.octave_powers(np.vstack([tone, 0 * tone]), rate))["62-125"], -12.0, delta=0.1)
+        # nothing is lost or counted twice: the bands add up to the mean square, whatever the length, and a click counts
+        # the same wherever it falls
+        noise = np.random.default_rng(1).standard_normal((2, 50001)) * 0.1 + 0.05
+        for x in (noise, noise[:, :3000], noise[:, :1]):
+            self.assertAlmostEqual(dsp.octave_powers(x, rate).mean(axis=0).sum() / np.mean(x ** 2), 1, delta=1e-3)
+        for at in (0, 4096, 7777, rate - 1):
+            click = np.zeros((2, rate))
+            click[:, at] = 1
+            self.assertAlmostEqual(dsp.octave_powers(click, rate).mean(axis=0).sum() * rate, 1, delta=1e-3)
+        self.assertEqual(set(dsp.band_levels(dsp.octave_powers(np.zeros((2, 0)), rate)).values()), {-120.0})
+
+    def test_bands_overlap_moment_by_moment(self):
+        rate = 44100
+        tone, rest = sine(88.4, rate, 2, 0.2), np.zeros(rate * 2)
+        song = lambda *parts: np.vstack([np.concatenate(parts)] * 2)  # noqa: E731
+        powers = lambda *parts: [dsp.octave_powers(p, rate) for p in parts]  # noqa: E731
+        first, second = song(tone, rest, tone, rest), song(rest, tone, rest, tone)
+        turns = dsp.band_overlaps(powers(first, second), 8)
+        self.assertLess(turns["62-125"][0][2], 0.7)            # only the moments where one hands over to the other
+        both = dsp.band_overlaps(powers(first, second, first), 8)["62-125"]
+        self.assertEqual(both[0][:2], (0, 2))
+        self.assertAlmostEqual(both[0][2], 4, delta=0.4)
+        high = song(sine(1414, rate, 8, 0.2))                  # an octave of its own: no pair there
+        self.assertNotIn("1k-2k", dsp.band_overlaps(powers(first, high), 8))
+        self.assertEqual(dsp.band_overlaps(powers(first, first * 0.2), 8), {})         # 14 dB under it: covered
+        self.assertEqual(dsp.band_overlaps(powers(first * 0.001, first * 0.001), 8), {})  # next to nothing there
+        hum = first * 0.03 + second * 0.03                     # 30 dB under it all along, so alone in its rests
+        self.assertNotIn("62-125", dsp.band_overlaps(powers(first, hum, hum), 8))
+        self.assertEqual(len(dsp.band_overlaps(powers(*[first] * 5), 8)["62-125"]), 3)
+        self.assertEqual(dsp.band_overlaps(powers(first), 8), {})
+
     def test_meters_over_time(self):
         # 6 s: a quiet in-phase tone for 3 s, then a 10 dB louder one out of phase: per span the short-term loudness
         # and the correlation of each half; the loudness range spans the step (EBU Tech 3342 on full 3 s windows)

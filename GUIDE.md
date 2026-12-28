@@ -1103,8 +1103,13 @@ Pattern tab's title show who wrote a pattern. The marks change nothing in the mo
 **Loudness.** OUT in the bar under the player measures the render playing: integrated loudness (LUFS, ITU-R BS.1770-4:
 K-weighted, gated), true peak (dBTP, 4x oversampled; red at -0.1 and above) and the stereo correlation of the part that
 sounds. `python -m vulturetracker measure song.yaml [--channels 3,5] [--json]` measures a song, module or WAV the same
-way; the agents' measure tool also reports the change since its last measure of the same channels and orders. They are
-numbers, not a verdict.
+way; the agents' measure tool also reports the change since its last measure of the same channels and orders, and
+`bands`: the level in each octave band, from 0-31 to 16k-22k Hz (RMS, dBFS). `by_channel` adds each sounding channel
+alone, in the same bands up to 16 kHz, and `overlaps`: per band the three pairs of channels that fill it together for
+longest, in seconds. That is compared moment by moment (every 93 ms), so parts that take turns do not count; both must be
+within 10 dB of the loudest channel there. A channel's levels are averaged over the whole span measured, its rests
+included, so together the channels make up about the song's (channels playing the same wave at once can make more, or
+cancel). They are numbers, not a verdict.
 
 **Key, TAP and ALL OFF.** The SONG tab's `key` (e.g. `A minor`, `D dorian`; `module: key:`) is for people and agents:
 under it the tab shows the share of the notes in that key and an estimate from the channels that strike three or more

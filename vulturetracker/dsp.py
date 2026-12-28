@@ -569,6 +569,53 @@ def measure_mix(x, rate):
             "lra": loudness_range(meter_series(x, rate, ms=ms)), "seconds": round(x.shape[1] / rate, 2)}
 
 
+# the octave bands of the agents' measure tool, by the Hz each starts at: every edge lies between a B and the next C, and
+# the last band ends at the Nyquist frequency
+BANDS = {"0-31": 0, "31-62": 31.25, "62-125": 62.5, "125-250": 125, "250-500": 250, "500-1k": 500, "1k-2k": 1000,
+         "2k-4k": 2000, "4k-8k": 4000, "8k-16k": 8000, "16k-22k": 16000}
+
+
+def octave_powers(x, rate, n=8192):
+    """The power of `x` (channels x frames, full scale 1.0) in each of BANDS, moment by moment (every n / 2 frames, through
+    a window of n): moments x bands. The mean over the moments, summed over the bands, is the mean square of `x`; its
+    channels are averaged as powers, so what is out of phase counts in full."""
+    x = np.atleast_2d(x)
+    hop, length = n // 2, max(1, x.shape[1])
+    moments = (length - 1) // hop + 2
+    x = np.pad(x, ((0, 0), (hop, moments * hop - x.shape[1])))
+    win = np.sin(np.pi * (np.arange(n) + 0.5) / n).astype(np.float32)  # its square and the next window's add up to 1
+    at = np.searchsorted(np.fft.rfftfreq(n, 1 / rate), list(BANDS.values()))
+    frames = np.lib.stride_tricks.sliding_window_view(x, n, axis=1)[:, ::hop]
+    out = np.zeros((moments, len(BANDS)))
+    for a in range(0, moments, 64):
+        power = np.abs(np.fft.rfft(frames[:, a:a + 64] * win)) ** 2
+        power[..., 1:-1] *= 2  # the negative frequencies
+        out[a:a + 64] = np.add.reduceat(power, at, axis=2).mean(axis=0)
+    return out * (moments / (n * length))
+
+
+def band_levels(powers):
+    """The RMS level in dBFS (a full-scale sine is -3) in each band over all of octave_powers' moments, by its name."""
+    return {b: round(float(10 * np.log10(p + 1e-12)), 1) for b, p in zip(BANDS, powers.mean(axis=0))}
+
+
+def band_overlaps(parts, seconds, most=3):
+    """Which parts fill a band at the same moments: per band the `most` pairs that do so for longest, (i, j, seconds).
+    `parts`: octave_powers of each part alone, over the same `seconds`. A part fills a band while it is within 10 dB of the
+    loudest part there, and that one neither under -60 dBFS nor 20 dB under its own average there (the band is as good as
+    empty then). Compared moment by moment: parts that take turns share nothing."""
+    parts = np.asarray(parts)
+    top = parts.max(axis=0)
+    fills = ((parts >= top / 10) & (top > np.maximum(1e-6, top.mean(axis=0) / 100))).astype(np.float32)
+    out = {}
+    for b, name in zip(range(parts.shape[2]), BANDS):
+        both = np.triu(fills[:, :, b] @ fills[:, :, b].T, 1) * (seconds / parts.shape[1])
+        pairs = [(int(i), int(j), round(float(both[i, j]), 1)) for i, j in zip(*np.nonzero(both >= 0.05))]
+        if pairs:
+            out[name] = sorted(pairs, key=lambda p: -p[2])[:most]
+    return out
+
+
 # ---------------------------------------------------------------- printed effects for a recipe's `fx:` (synth.py)
 # Each takes the padded take (channels x frames, peak -1 dBFS) and the rate, and returns the same shape. `tail(**p)` is
 # the seconds of padding an effect needs after the take, so `fx_tail` covers it. Ideas from LMMS's MultitapEcho,
