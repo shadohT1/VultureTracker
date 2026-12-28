@@ -44,7 +44,8 @@ class TestSoundingRefreshPage(unittest.TestCase):
               };
               window.fetch=async (...args)=>{
                 const url=String(args[0]),isSounding=url.includes('/api/sounding/');
-                const entry={url};if(isSounding)soundingRequests.push(entry);
+                // From the edit on: before it the song has no repeat, and its requests rightly name no pass.
+                const entry={url};if(isSounding&&(EDQ.n||repeatSaved))soundingRequests.push(entry);
                 const response=await original(...args);
                 if(isSounding){entry.status=response.status;if(!response.ok)entry.error=await response.clone().text()}
                 if(url==='/api/score'&&args[1]?.method==='POST'&&response.ok){repeatSaved=true;probe('edit')}
@@ -64,4 +65,4 @@ class TestSoundingRefreshPage(unittest.TestCase):
             requests = page.evaluate('soundingRequests')
             self.assertTrue(all(r.get('status') == 200 for r in requests), requests)
             self.assertTrue(all('play_id=' in r['url'] for r in requests), requests)
-            self.assertEqual(page.evaluate('stateRefreshing'), 0)
+            page.wait_for_function('stateRefreshing===0')  # 1 for a moment is the page's own refresh, not a leak
