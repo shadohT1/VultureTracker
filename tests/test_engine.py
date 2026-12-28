@@ -1569,7 +1569,7 @@ assert.equal(commits.length,0);assert.match(hint.textContent,/Drag cancelled/);
         page = (ROOT / 'vulturetracker' / 'gui.html').read_text(encoding='utf-8')
         code = page[page.index('function editPost('):page.index('function patUndo(')]
         check = r"""
-const assert = require('assert/strict'), PAT = {}, refresh = () => {};
+const assert = require('assert/strict'), PAT = {}, PAT_SONG = {cache: new Map()}, refresh = () => {};
 let EDQ, sent, fail;
 const fetch = async (url, options) => {
   const body = JSON.parse(options.body); sent.push(body);
@@ -1578,9 +1578,10 @@ const fetch = async (url, options) => {
 PAGE
 (async () => {
   for (fail of [false, true]) {
-    EDQ = {chain: Promise.resolve(), n: 0}; sent = [];
+    EDQ = {chain: Promise.resolve(), n: 0}; sent = []; PAT_SONG.cache.set(0, 'rows changed in place');
     for (let i = 0; i < 3; i++) editPost({pattern: 0, occurrence: 'first', revision: 'A', cells: [{row: i}]});
     await EDQ.chain;
+    assert.equal(PAT_SONG.cache.size, fail ? 0 : 1);  // a refused edit's rows are read again
     assert.deepEqual(sent.map(x => x.revision), fail ? ['A','B'] : ['A','B','A']);
     assert.equal(EDQ.n, 0);
     assert.equal(EDQ.revisions, null);
