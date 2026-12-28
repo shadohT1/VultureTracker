@@ -6,8 +6,10 @@
 dependencies, and zero external files**. The same compiled binary runs natively on Windows and Linux
 (including WSL) and produces **byte-identical** MIDI output across platforms.
 
-This lives on branch `cosmopolitan-mp3tomidi-independent` (clean off `main`, completely separate from
-the Dettato neural model branch `cosmopolitan-mp3tomidi-enhanced`).
+The code lives on `main`. To continue it, start a new branch from `main`: the old branch
+`cosmopolitan-mp3tomidi-independent` went in as one combined commit, so later work on it conflicts with
+`main`. Keep that branch for its step-by-step history. The version with Dettato's neural models is separate,
+on `cosmopolitan-mp3tomidi-enhanced`.
 
 ---
 
@@ -15,7 +17,9 @@ the Dettato neural model branch `cosmopolitan-mp3tomidi-enhanced`).
 
 ### 1. Build from repository root
 
-Requires Cosmopolitan SDK 4.0.2 unpacked under ignored `build/mp3tomidi-sdk/` and MSYS2 `bash` on
+Requires Cosmopolitan SDK 4.0.2
+([cosmocc-4.0.2.zip](https://github.com/jart/cosmopolitan/releases/download/4.0.2/cosmocc-4.0.2.zip), 442 MB)
+unpacked under ignored `build/mp3tomidi-sdk/` and MSYS2 `bash` on
 Windows (or `cosmocc` directly on Linux). **Always compile with `-O2`, never `-O3`** (to keep
 floating-point evaluation deterministic and avoid over-aggressive auto-vectorization drift):
 
@@ -118,11 +122,12 @@ Environment variable: `MP3TOMIDI_THREADS=<N>` overrides automatic CPU thread-poo
 | `mp3tomidi/main.c` | CLI entry point, MP3 (`vendor/dr_mp3.h`) & native RIFF/WAVE decoding, JSON reporting |
 | `mp3tomidi/independent.c`, `.h` | Pure-DSP drum transcriber, unsupervised drum template subtraction, tri-res HPSS, multi-pitch salience & cancellation, Viterbi HMM + repeated-note re-articulation, role/GM assignment |
 | `mp3tomidi/tempo.c`, `.h` | 4-band log-flux onset envelope, drum-reinforced autocorrelation tempogram (`sigma=0.80`), 4-round 16th-note phase-fold refinement |
-| `mp3tomidi/retune.c`, `.h` | Chroma-based A440 tuning deviation estimator and retune resampler |
+| `mp3tomidi/retune.c`, `.h` | Chroma-based A440 tuning deviation estimator and retune resampler; a C port of `grouper/retune.py` from [Dettato](https://github.com/kobimusic/dettato) (Apache-2.0) |
 | `mp3tomidi/resample.c`, `.h` | Kaiser-windowed sinc resampler |
 | `mp3tomidi/enhance.c`, `.h` | Orthogonal audio-driven `CC7`/`CC11`/`CC74` and velocity calibration |
 | `mp3tomidi/midi.c`, `.h` | Standard Type-1 MIDI reader & writer |
 | `mp3tomidi/nn.c`, `.h` | Cross-platform pthread worker pool (`nn_parallel_for`) and SIMD math helpers |
+| `mp3tomidi/vendor/` | `dr_mp3.h` (public domain or MIT-0), and Dettato's licence and notice for `retune.c` |
 | `mp3tomidi/check_independent.py` | End-to-end Windows == WSL Linux byte-identical parity check |
 
 ---

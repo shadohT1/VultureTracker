@@ -2,8 +2,11 @@
 
 ## In progress — zero-dependency Cosmopolitan mp3tomidi-independent (2026-11-27)
 
-Branch `cosmopolitan-mp3tomidi-independent` (clean branch off `main` `e120718`, zero Dettato source code,
-zero neural weights, zero PyTorch/model build dependencies). Source in `mp3tomidi/`; timbre-free symbolic
+On `main` since [PR #6](https://github.com/shadohT1/VultureTracker/pull/6). **To continue, start a new branch from
+`main`:** the old branch `cosmopolitan-mp3tomidi-independent` went in as one combined commit, so later work on it
+conflicts with `main`; keep it for its step-by-step history. No neural weights, no PyTorch/model build dependencies.
+`retune.c` is a C port of Dettato's `grouper/retune.py` (Apache-2.0; licence and notice in `mp3tomidi/vendor/dettato/`).
+Source in `mp3tomidi/`; timbre-free symbolic
 benchmark & diff tools in `tools/symbolic_diff.py` and `tools/mp3tomidi_bench.py`. (The Dettato + Enhanced
 + Hybrid branch remains separate on `cosmopolitan-mp3tomidi-enhanced`, with Checkpoint 3 hybrid backup in
 ignored `scratch/mp3tomidi-listen/cp3-enhanced-backup/`.)

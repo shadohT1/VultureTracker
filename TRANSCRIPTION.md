@@ -157,7 +157,7 @@ When delivering clips for listening evaluation:
 
 ## Standalone zero-dependency transcriber & symbolic diffing
 
-On branch `cosmopolitan-mp3tomidi-independent`, `mp3tomidi/` provides a standalone ~`1.05 MB` offline
+`mp3tomidi/` (in the source, not in the exe) provides a standalone ~`1.05 MB` offline
 pure-DSP audio-to-MIDI binary (`build/mp3tomidi-independent`, zero neural weights or Python runtime)
 alongside timbre-free symbolic evaluation tools (`tools/symbolic_diff.py` and `tools/mp3tomidi_bench.py`)
 that compare MIDI output directly in tracker patterns, ASCII tab, ABC notation, and MIR note/frame/drum

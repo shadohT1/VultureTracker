@@ -190,6 +190,13 @@ build was not run on the Windows development PC.
 | [PADsynth](https://zynaddsubfx.sourceforge.io/doc/PADsynth/PADsynth.htm), the algorithm (the `additive:` recipe source) | Nasca Octavian Paul | public domain (his page: the algorithm, its examples and implementations "are released under Public Domain") |
 | [DrumSynth](https://sourceforge.net/projects/drumsynth/) 2.0 by Paul Kellett (mda-vst.com): its sections and their rendering, from his `ds2wav` and help file (the `drum:` recipe source; no presets are included) | Copyright (c) 2007 Paul Kellett | MIT (his release offers MIT or GPL-2.0-or-later): the same text as [LICENSE](LICENSE), under that copyright line |
 
+## Only in the source (`mp3tomidi/`, not in the app or the exe)
+
+| Component | Version | License | License text |
+|---|---|---|---|
+| A440 tuning estimate in `mp3tomidi/retune.c`, ported to C from `grouper/retune.py` of [Dettato](https://github.com/kobimusic/dettato), Copyright 2026 KobiMusic | `51ade0f09f2272f4674166026582185d26baaeaf`; C port 2026-11-27 | Apache-2.0 | `mp3tomidi/vendor/dettato/LICENSE`, `mp3tomidi/vendor/dettato/NOTICE` |
+| [dr_mp3](https://github.com/mackron/dr_libs) by David Reid, the MP3 decoder in `mp3tomidi/vendor/dr_mp3.h` | 0.7.5 | public domain or MIT-0 | at the end of that file |
+
 ## Only inside the exe (Python packages packed by PyInstaller)
 
 | Component | Version | License | License text |
