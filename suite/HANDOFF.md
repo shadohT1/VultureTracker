@@ -110,7 +110,47 @@ output. Remaining symbolic headroom for a future Pass 4 (if desired):
 Keep copyrighted game audio strictly in ignored `scratch/`, leave `Listen to current preview.lnk` and
 `suite/rift/variants/build.log` untouched, and commit only when instructed by the owner.
 
-## Current release: 1.11.0 published (2026-11-22)
+## Current release: 1.12.0 published (2026-12-27)
+
+[Release and downloads](https://github.com/shadohT1/VultureTracker/releases/tag/v1.12.0).
+Tag `v1.12.0` points to `dee640e`. The owner asked for the release and approved downloading its build packages.
+
+What shipped in 1.12.0 (the full list is in [CHANGELOG.md](../CHANGELOG.md)):
+- The app shows what an import changed or left out, keeps recent songs on a network share that is off, and shows the TAB
+  editor only together with its score.
+- [PR #6](https://github.com/shadohT1/VultureTracker/pull/6) (`9ac1d0d`): damaged files are refused with a message,
+  stricter paths for agents, no redirects from AI providers, `tablature.py` split into the `score_*` modules, and
+  `mp3tomidi/` and `tools/symbolic_diff.py` in the source.
+- That PR's limit on YAML aliases also refused large tabs (8,000 notes). Fixed in `78a3c30` before the release: only what
+  aliases add is counted.
+- The exe no longer holds `anthropic` and other packages that 1.11.0 packed by accident from the everyday Python. The
+  AGENT panel's Anthropic API choice needs the source and `pip install anthropic`.
+
+**Building the next one:** `tools/exe_check.py` now fails on a package that `requirements-build.txt` does not pin, so build
+in a fresh environment (`python -m venv DIR`) with the three commands at the top of `tools/build_exe.py`.
+
+Current delivery: `dist/vulturetracker.exe`, `dist/ffmpeg.exe` and `dist/vulturetracker-win64.zip`.
+The digests of the three uploaded files match local `dist/` and the published release body (`tools/release.py 1.12.0
+--check` passed). `README.md` contains the current EXE digest.
+
+- EXE: `b49564ba54500e938640d953d901c6a1fa5122449f308050ea6f53591da2946d`
+- ffmpeg: `2ce797a0f88d7f067180338fb227f7b1928ea727bd9a4d7a1d022f7c52af71a3`
+- ZIP: `1b03860cbd34562a22758a53cd9288c76b21c0246c0978a6bb73f48b0f026825`
+
+Verified:
+- [GitHub's checks](https://github.com/shadohT1/VultureTracker/actions/runs/52210307622) on `dee640e`: 1,828 unit tests on
+  Linux (Python 3.10 and 3.14) and Windows (17, 17 and 16 skipped) and 320 browser page tests (3 skipped).
+- The tests GitHub skips, on the owner's PC: `test_faust`, `test_import`, `test_agent`, `test_synth`,
+  `test_rehearsal_arrangement_page` and `test_real_interchange`. Not run anywhere: the native Save dialog test and the
+  Dexed patch test.
+- [Clean Windows build of the tag](https://github.com/shadohT1/VultureTracker/actions/runs/52212452356), with its exe check.
+- The published exe: `tools/exe_check.py`, its browser modes `--place`, `--fit`, `--capo` and `--native-it`, and its own
+  window with the page in it. The ZIP is intact and holds only committed files beside the exe and ffmpeg.
+- Against 1.11.0: 306 songs (278 byte-identical modules, 28 refused by both) and 1,423 imports (1,291 identical songs, 132
+  refused by both), with the same messages.
+- Unrelated `Listen to current preview.lnk` and `suite/rift/variants/build.log` were left alone.
+
+## Previous release: 1.11.0 published (2026-11-22)
 
 [Release and downloads](https://github.com/shadohT1/VultureTracker/releases/tag/v1.11.0).
 Tag `v1.11.0` points to `f696a3c`. The owner authorized writing the transcription guide, committing, pushing and cutting
