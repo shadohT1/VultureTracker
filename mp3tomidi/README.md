@@ -178,7 +178,8 @@ note/drum errors. Evaluate changes strictly in **timbre-free symbolic form** usi
 
 Measured on `build/mp3tomidi-independent` (`1.10 MB` / `1,152,181` bytes, APE sha256 `59d907ec9d4e5494`,
 WIN == WSL byte-identical on `demo4/vantage.yaml` 12–24 s for both `.mp3` [`3,768` bytes, sha256
-`e5810a73094c7fb5`] and native `.wav` [`3,768` bytes, sha256 `8f464b04c7451fc2`]):
+`e5810a73094c7fb5`] and native `.wav` [`3,768` bytes, sha256 `8f464b04c7451fc2`]). The source on `main` now
+builds a `1,155,930`-byte program (sha256 `49e50e81b7906a16`) with the same `.wav` result:
 
 | Target | Ground Truth | NotePitch F1 (R) | FrmPitch F1 | FrmChroma F1 | Bass / Mid / High | Drums F1 (K / S / H) | CPU |
 |---|---|---|---|---|---|---|---|
