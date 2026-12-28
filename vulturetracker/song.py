@@ -1,4 +1,5 @@
 """Song file (YAML) -> Module, with line-referenced validation errors."""
+import json
 import math
 import copy
 import re
@@ -68,6 +69,8 @@ _constructor = yaml.SafeLoader("")
 
 def _convert(node, ctx):
     line = node.start_mark.line + 1
+    if node.tag is _JSON:
+        return node.value
     if isinstance(node, yaml.ScalarNode):
         raw = node.value
         if node.tag == "tag:yaml.org,2002:int" and re.fullmatch(r"[-+]?0\d+", raw):
@@ -1126,7 +1129,7 @@ def _requires(ctx, tree):
     return True
 
 
-def compile_tree(tree, ctx, base_dir, *, native_score_rate=None, render_timing=False) -> Module:
+def compile_tree(tree, ctx, base_dir, *, native_score_rate=None, render_timing=False, plan=None) -> Module:
     mod = Module()
     if not isinstance(tree, LMap):
         ctx.error(1, "the song file must be a mapping with module, samples, instruments, patterns, orders")
@@ -1269,7 +1272,7 @@ def compile_tree(tree, ctx, base_dir, *, native_score_rate=None, render_timing=F
                         raise ValueError('IT harmonic lanes cannot inherit sample pan/auto-vibrato state')
                     return mod.samples[number - 1].volume if 1 <= number <= len(mod.samples) else 64
                 try:
-                    mod.score_projection = project_score(tree, mod.patterns, default_volume)
+                    mod.score_projection = project_score(tree, mod.patterns, default_volume, plan=plan)
                 except ValueError as error:
                     if not render_timing or ctx.errors or not any(s in str(error) for s in (
                             'attacks share an IT cell', 'not representable on the IT tick grid',
@@ -1296,10 +1299,10 @@ def compile_tree(tree, ctx, base_dir, *, native_score_rate=None, render_timing=F
                 if mod.score_projection.orders is not None:
                     mod.orders = mod.score_projection.orders
             else:
-                repeated = repeat_projection(tree, mod.patterns, native_score_rate)
+                repeated, keep = repeat_projection(tree, mod.patterns, native_score_rate), {}
                 mod.native_score = ({'plan': repeated.plan, 'view': repeated.source_view, 'backing': repeated} if repeated else
-                                    {'plan': playback_plan(tree, mod.patterns, native_score_rate),
-                                     'view': authoring_view(tree, mod.patterns)})
+                                    {'plan': playback_plan(tree, mod.patterns, native_score_rate, keep=keep),
+                                     'view': authoring_view(tree, mod.patterns, keep=keep)})
         except ValueError as e:
             ctx.error(_line(tree, "score"), str(e))
 
@@ -1428,15 +1431,67 @@ MAX_YAML_DEPTH = 100  # real songs nest six levels
 MAX_YAML_NODES = 200_000  # added by aliases; a song's own are bounded by its size (a tab of 8,000 notes holds 240,000)
 
 
+_SCORE_LINE = re.compile(r'^score:\s+(\{".*\})[ \r]*$', re.M)
+_JSON = object()  # the tag of the node that holds a score read as JSON: no text can name it
+
+
+def _json_score(text):
+    """(the score, the positions of its text) when it is one line of JSON, as the app writes it after a TAB edit, in which
+    YAML reads the same values; else None."""
+    m = _SCORE_LINE.search(text) if isinstance(text, str) else None
+    if not m or not m[1].isprintable() or re.search(r"\\u[dD]", m[1]):  # YAML refuses or folds some of what this leaves out
+        return None
+
+    def mapping(pairs):
+        found = dict(pairs)
+        if len(found) != len(pairs):
+            raise ValueError("a duplicate key: the compiler names its line")
+        return found
+
+    def number(s):
+        if not re.fullmatch(r"-?\d+\.\d+([eE][-+]\d+)?", s):
+            raise ValueError("YAML reads 1e-07 and NaN as text")
+        return float(s)
+    try:
+        score = json.loads(m[1], object_pairs_hook=mapping, parse_float=number, parse_constant=number)
+    except (ValueError, RecursionError):
+        return None
+    level = [score]
+    for _ in range(MAX_YAML_DEPTH - 1):  # the song around it is one level
+        level = [v for held in level for v in (held.values() if isinstance(held, dict) else held) if isinstance(v, (dict, list))]
+        if not level:
+            return score, *m.span(1)
+    return None
+
+
 class BoundedLoader(getattr(yaml, "CSafeLoader", yaml.SafeLoader)):
     """libyaml's loader when PyYAML has it (about ten times faster; the same nodes, marks and styles, so the same module),
     refusing text nested deeper than MAX_YAML_DEPTH, or whose aliases add over MAX_YAML_NODES, before composing it:
     libyaml's composer recurses on the C stack once per level, and on Windows under Python 3.10-3.13 a song 5000 levels
-    deep overflows the main thread's 1 MB stack and kills the process before any RecursionError."""
+    deep overflows the main thread's 1 MB stack and kills the process before any RecursionError.
+
+    A score that is one line of JSON is read as JSON, into one node (_JSON): the same values over 20 times faster (0.25 s
+    instead of 5.6 s for 8 tracks and 190 bars), and one edit reads the song four times or more."""
 
     def __init__(self, stream):
         if not isinstance(stream, (str, bytes)) and hasattr(stream, "read"):
             stream = stream.read()
+        self._root = None
+        found = _json_score(stream)
+        if found:
+            score, a, b = found
+            try:  # the rest, with an empty score of the same length: every other position stays the text's own
+                root = yaml.compose(stream[:a] + "{}".ljust(b - a) + stream[b:], Loader=type(self))
+            except yaml.YAMLError:
+                root = None  # the whole text tells the error as it is
+            for i, (key, node) in enumerate(root.value if isinstance(root, yaml.MappingNode) else ()):
+                if node.start_mark.index == a:  # else `score:` begins a line inside another value
+                    start = node.start_mark
+                    end = yaml.Mark(start.name, b, start.line, start.column + b - a, None, None)
+                    root.value[i] = key, yaml.ScalarNode(_JSON, score, start, end)
+                    self._root = root
+                    super().__init__("")
+                    return
         parser_loader = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
         depth = nodes = 0
         stack, anchors = [], {}
@@ -1469,6 +1524,12 @@ class BoundedLoader(getattr(yaml, "CSafeLoader", yaml.SafeLoader)):
                     stack[-1][1] += size
         super().__init__(stream)
 
+    def get_single_node(self):
+        return self._root or super().get_single_node()
+
+
+BoundedLoader.add_constructor(_JSON, lambda loader, node: node.value)
+
 
 class _LOADER(BoundedLoader):
     pass
@@ -1477,7 +1538,7 @@ class _LOADER(BoundedLoader):
 _LOADER.add_implicit_resolver('tag:yaml.org,2002:int', re.compile(r'[-+]?0[0-9]+$'), list('-+0123456789'))
 
 
-def load_song_text(text, base_dir=".", filename="<song>", *, native_score_rate=None, render_timing=False):
+def load_song_text(text, base_dir=".", filename="<song>", *, native_score_rate=None, render_timing=False, plan=None):
     """Parse/validate YAML; return (Module, warnings) or raise SongError.
 
     Default score loading strictly projects to IT. Preparation may explicitly
@@ -1502,7 +1563,7 @@ def load_song_text(text, base_dir=".", filename="<song>", *, native_score_rate=N
         raise SongError([f"{filename}:1: error: the YAML nests too deeply, or an alias refers to its own anchor"])
     if node is None:
         raise SongError([f"{filename}:1: error: the song file is empty"])
-    mod = compile_tree(tree, ctx, Path(base_dir), native_score_rate=native_score_rate, render_timing=render_timing)
+    mod = compile_tree(tree, ctx, Path(base_dir), native_score_rate=native_score_rate, render_timing=render_timing, plan=plan)
     if ctx.errors:
         raise SongError(ctx.errors, ctx.warnings)
     return mod, ctx.warnings

@@ -23,6 +23,11 @@ What changed in each VultureTracker release (the GitHub release notes, without t
 - The app no longer stands still for seconds after each render of a long song, and no longer hangs behind while a large TAB
   song renders. Going back to the TAB tab of a long score, or choosing another track there, no longer holds it up either
   (about one and three seconds for 8 tracks and 190 bars).
+- Edits in a large TAB song take a fraction of the time. With 4 tracks and 100 bars a changed fret shows after about 2
+  seconds instead of 10, a changed duration after 3.5 instead of 20, and undo takes 2 seconds instead of 9. An agent that
+  copies a track needs 4 seconds instead of almost 6 minutes.
+- Agents can edit, and you can approve, a bar of a TAB song whose entry in the song file the app has rewritten, for example
+  after its length changed. That could stop with "YAML syntax: could not find expected ':'".
 - The window is there at once when the app starts with a song; the song opens in it. A large TAB song could take half a
   minute with nothing to see.
 - Opening a song on a network share whose PC is off no longer freezes the app. Windows can look for the file for several

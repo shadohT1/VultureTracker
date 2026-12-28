@@ -724,6 +724,50 @@ class TestNativeStateBackend(unittest.TestCase):
     native_song = TestNativePlaybackPreparation.native_song
     state = TestPreparedPlaybackBundle.state
 
+    def test_an_edit_makes_one_plan_that_its_view_and_strict_check_share(self):
+        from vulturetracker import score_plan, tablature
+        song = score_song()
+        song['score']['patterns']['a']['beats'][1]['notes'][0]['vibrato'] = True  # its standalone IT needs the plan
+        st = self.state(song)
+        served = st.score_view()
+        before = copy.deepcopy(served)
+        with patch.object(tablature, '_playback_plan', wraps=tablature._playback_plan) as plans:
+            st.score_command(dict(action='set_duration', occurrence='first', track='guitar', voice=0, beats=['tail'],
+                                  written=dict(value=16), revision=st.text_sha()))
+            self.assertEqual(plans.call_count, 1)
+        native, patterns = st.mod.native_score, st.mod.patterns
+        self.assertEqual(native['plan'], score_plan.playback_plan(st.song, patterns))
+        self.assertEqual(native['view'], score_plan.authoring_view(st.song, patterns))
+        self.assertEqual(api.compile_song(st.text, st.base_dir, plan=native['plan'])[0], api.compile_song(st.text, st.base_dir)[0])
+        with patch.object(score_plan, '_score_timeline', wraps=score_plan._score_timeline) as timelines:
+            gui.load_for_state(st.text, st.base_dir)
+            self.assertEqual(timelines.call_count, 1)
+        st.undo()
+        self.assertEqual(served, before)  # a served view shares the state's objects: no edit may change them
+
+    def test_the_strict_check_of_a_repeated_song_uses_the_plan_it_is_given(self):
+        from vulturetracker import tablature
+        for technique in (False, True):   # either needs the plan: two attacks in one row, or the technique
+            with self.subTest(technique=technique):
+                song = score_song()
+                beats = song['score']['patterns']['a']['beats']
+                if technique:
+                    beats[1]['notes'][0]['vibrato'] = True
+                else:
+                    beats += [dict(id=f'fast{i}', track='guitar', voice=0, at=at, written=dict(value=64, dots=0, tuplet=[3, 2]),
+                                   notes=[dict(id=f'f{i}', string=2, fret=i, pitch=59 + i)]) for i, at in enumerate(([2, 1], [49, 24]))]
+                song['score']['measures'] = [dict(id=f'm_{o}', meter=[4, 4], **{'from': dict(occurrence=o, at=[0, 1]),
+                                             'to': dict(occurrence=o, at=[4, 1])}) for o in ('first', 'second')]
+                song['score']['measures'][0]['repeat_close'] = 1
+                st = self.state(song)
+                plan = st.mod.native_score['plan']
+                before = copy.deepcopy(plan)
+                with patch.object(tablature, '_playback_plan', wraps=tablature._playback_plan) as plans:
+                    alone = api.compile_song(st.text, st.base_dir)[0]
+                    made = plans.call_count
+                    self.assertEqual(api.compile_song(st.text, st.base_dir, plan=plan)[0], alone)
+                    self.assertEqual((made, plans.call_count, plan), (1, 1, before))
+
     def test_pitch_controls_do_not_retrigger_sounding_or_instrument_memory(self):
         song = self.native_song()
         beat = song['score']['patterns']['a']['beats'][0]

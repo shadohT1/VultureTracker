@@ -255,6 +255,39 @@ class TestPhaseABounds(Clean):
         errors = api.check(text)["errors"]  # read to its end: it only lacks what makes it a song
         self.assertFalse([e for e in errors if "YAML" in e], errors)
 
+    def test_a_score_written_as_json_reads_as_yaml_reads_it(self):
+        """The app writes an edited score as one line of JSON and reads it as JSON, far faster: the same values, lines,
+        rewritten texts and errors as YAML gives, also where the two disagree about a line."""
+        import json, yaml
+        from vulturetracker import api, project, song
+        head, tail = "module: {title: T}\nsamples: {}\npatterns: {a: ''}\n", "orders: [a]\n"
+        score = {"version": 1, "a": [1, -2, 0.5, True, None, "x: y #z", "\u00fc\U0001f600", {}, []], "b": {"08": "yes"}}
+        usual = [around(f"score: {json.dumps(score, ensure_ascii=ascii)}\n".replace("\\ud83d\\ude00", ""))
+                 for ascii in (False, True) for around in (lambda s: head + s + tail, lambda s: s + head + tail, lambda s: head + tail + s)]
+        for text in usual:
+            self.assertEqual(song._json_score(text)[0]["b"], score["b"])
+        odd = ['{"a": yes, "b": 010}', '{"a": 1, "a": 2}', '{"a": {"b": 1, "b": 2}}', '{"a": 1e-07, "b": NaN, "c": 1.5E3}', '{"a": 1,}', '{"a": 01}',
+               '{"a": "\\ud83d\\ude00"}', '{"a": "\u0085 \u2028"}', '{"a": "\x01"}', '{"a": 1} # why', '{"a": 1} : 2', '{"a": 1}\n  more', '{"a": 1}\n- 1',
+               '{"a": 1}\nscore: {"b": 2}', '{"a": 1}\nmodule: {a: 1', '{"a": 1}\nother: *s', '&s {"a": 1}\nother: *s', '{"a": 1}\n---\nb: 1',
+               '{"a": ' + "[" * 98 + "]" * 98 + "}", '{"a": ' + "[" * 99 + "]" * 99 + "}", "{}", '\n  # why\n  {"a": 1}']
+        odd = [around(f"score: {s}\n") for s in odd for around in (lambda s: head + s + tail, lambda s: s, lambda s: "\ufeff" + s + head)]
+        odd += ['module: "one\nscore: {\\"a\\": 1}\ntwo"\n', "x: 'one\nscore: {\"a\": 1}\ntwo'\n", 'x: |\n  a\n  score: {"a": 1}\n', '- a\nscore: {"a": 1}\n']
+
+        def read(text):
+            out = []
+            for f in (lambda: api.from_yaml(text), lambda: api.check(text), lambda: project.replace_values(text, [(("orders",), ["b"])]),
+                      lambda: project.replace_values(text, [(("score",), {"b": 1}), (("new",), [2])])):
+                try:
+                    out.append(repr(f()))
+                except (yaml.YAMLError, ValueError, KeyError, AttributeError) as e:
+                    out.append(f"{type(e).__name__}: {e}")
+            return out
+        for text in usual + odd:
+            with self.subTest(text=text[:120]):
+                fast = read(text)
+                with mock.patch.object(song, "_json_score", lambda text: None):
+                    self.assertEqual(fast, read(text))
+
     def test_gpx_and_tg_zip_and_bounds(self):
         import io, zipfile
         from vulturetracker import gpx, tgimport

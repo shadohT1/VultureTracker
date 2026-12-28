@@ -228,7 +228,7 @@ def repeat_projection(song, raw_patterns, sample_rate=44100):
     validate_score(song)
     if not _has_repeats(song):
         return None
-    source = _score_timeline(song, raw_patterns)
+    source = _score_timeline(song, raw_patterns, valid=True)
     if source['conflicts']:
         raise ValueError(source['conflicts'][0]['message'])
     visits = _repeat_visits(source)
@@ -237,7 +237,7 @@ def repeat_projection(song, raw_patterns, sample_rate=44100):
     plan = _call_playback_plan(song, patterns, sample_rate, timeline=timeline)
     plan['repeat_projection'] = 1
     plan['source_occurrences'] = copy.deepcopy(source['occurrences'])
-    view = _authoring_view(song, raw_patterns, source_only=True)
+    view = _authoring_view(song, raw_patterns, source_only=True, timeline=source)
     bindings = {}
     visits_by_id = {v['id']: v for v in visits}
     for position in plan['positions']:
@@ -936,12 +936,13 @@ def _lyrics_projection(score, timeline):
             slot += 1
     return dict(anchors=anchors, errors=errors)
 
-def authoring_view(song, raw_patterns):
+def authoring_view(song, raw_patterns, *, keep=None):
+    """keep: what playback_plan kept of the same song and patterns; it is over half of this work."""
     if _has_repeats(song):
         return repeat_projection(song, raw_patterns).source_view
-    return _authoring_view(song, raw_patterns)
+    return _authoring_view(song, raw_patterns, **(keep or {}))
 
-def _authoring_view(song, raw_patterns, *, source_only=False):
+def _authoring_view(song, raw_patterns, *, source_only=False, timeline=None, releases=None):
     """JSON-safe exact notation view; no generated tracker cells or playback claim.
 
     Returns version=1, row_step, duration (quarter pairs), occurrences (id,
@@ -964,12 +965,14 @@ def _authoring_view(song, raw_patterns, *, source_only=False):
     arrangement. Anchors include blank slots and source beat/occurrence identity;
     missing/gapped measure coverage reports a view error without disabling audio.
     """
-    timeline = _score_timeline(song, raw_patterns)
+    timeline = timeline or _score_timeline(song, raw_patterns)
     tempo = song.get('module', {}).get('tempo', 125)
     commands = _tempo_commands(raw_patterns, timeline['step'])
     tempos = _raw_tempos(timeline, raw_patterns, tempo, commands=commands)
-    releases = {} if source_only else _performed_releases(timeline, TempoClock(tempo, tempos))
-    if not source_only:
+    if source_only:
+        releases = {}
+    elif releases is None:
+        releases = _performed_releases(timeline, TempoClock(tempo, tempos))
         timeline['conflicts'].extend(_performed_conflicts(timeline, releases, raw_patterns, song))
     incoming, outgoing = timeline['incoming'], timeline['outgoing']
     roots = {}
@@ -980,7 +983,8 @@ def _authoring_view(song, raw_patterns, *, source_only=False):
     for kind, records in (('beat', timeline['beats']), ('note', timeline['records'])):
         for record in records:
             position = {key: value for key, value in record.items()
-                        if key not in ('start', 'end', 'local_at', 'row', 'end_row')}
+                        if key not in ('start', 'end', 'local_at', 'row', 'end_row',
+                                       'instrument', 'instrument_inherited')}  # the plan's
             position.update(kind=kind, at=_pair(record['start']), end=_pair(record['end']),
                             duration=_pair(record['end'] - record['start']),
                             **{key: _pair(record[key]) for key in ('local_at', 'row', 'end_row')})
@@ -1162,9 +1166,9 @@ def pattern_authoring_view(song, raw_patterns, pattern_index, occurrence, *, vie
                 positions=positions, ownership=ownership, bindings=bindings, collisions=collision_list, conflicts=conflicts,
                 diagnostics=list(view['diagnostics']))
 
-def playback_plan(song, raw_patterns, sample_rate=44100):
+def playback_plan(song, raw_patterns, sample_rate=44100, **keep):
     _guard_repeat_projection(song)
-    return _call_playback_plan(song, raw_patterns, sample_rate)
+    return _call_playback_plan(song, raw_patterns, sample_rate, **keep)
 
 def fade_expression_streams(fades, tracks, duration):
     """TG track expression callbacks, shared by native audio, MIDI and standalone IT."""
@@ -1214,8 +1218,9 @@ def _fade_gain_events(events, streams, clock, end, raw_actions):
                                gains=[(127 if v is None else v) * expression / (127 * 127) for v in velocities]))
     events.sort(key=lambda e: (e['frame'], {'note_off': 0, 'note_on': 1, 'pitch': 2, 'gain': 3}[e['type']]))
 
-def _playback_plan(song, raw_patterns, sample_rate=44100, *, timeline=None):
+def _playback_plan(song, raw_patterns, sample_rate=44100, *, timeline=None, keep=None):
     """Build a JSON-safe exact score schedule, without changing strict IT projection.
+`timeline` is the song's own, when the caller has it; `keep`, a dict, gets what authoring_view(keep=) can use.
 
 The plan schedules score-owned notes only. Its caller must merge it with raw
 tracker playback on the SAME channel/instrument state, not independently mix a
@@ -1254,7 +1259,8 @@ Written beats still fit their pattern; qualified cross-voice overlaps use contex
 positive rational starts/durations need not lie on an IT row/tick boundary.
 """
     _int(sample_rate, 8000, 384000, 'sample rate')
-    validate_score(song)
+    if timeline is None:
+        validate_score(song)
     if 'score' not in song:
         raise ValueError('exact playback planning requires a score; legacy songs retain their existing player')
     score, module = song['score'], song.get('module', {})
@@ -1271,13 +1277,15 @@ positive rational starts/durations need not lie on an IT row/tick boundary.
                 volume = cell.volcmd is None or type(cell.volcmd) is int and 0 <= cell.volcmd <= 64
                 if not volume or (cell.effect or cell.param) and not control:
                     raise ValueError(f'{pattern.name}: raw effect/volume commands require shared mixer semantics; playback plan refused')
-    timeline = _score_timeline(song, raw_patterns) if timeline is None else timeline
+    timeline = _score_timeline(song, raw_patterns, valid=True) if timeline is None else timeline
     tempos = _raw_tempos(timeline, raw_patterns, tempo)
     tempo_clock = TempoClock(tempo, tempos)
     releases = _performed_releases(timeline, tempo_clock)
     timeline['conflicts'].extend(_performed_conflicts(timeline, releases, raw_patterns, song))
     if timeline['conflicts']:
         raise ValueError(timeline['conflicts'][0]['message'])
+    if keep is not None:
+        keep.update(timeline=timeline, releases=releases)
     patterns_by_name = {p.name: p for p in raw_patterns}
     for record in timeline['records']:
         row = record['row']

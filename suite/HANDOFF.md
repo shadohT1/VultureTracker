@@ -145,8 +145,21 @@ the page's own thread, so `scoreRefresh`, and `engrave(true)` in `tablature.js`,
 drawing; only a new window width in the Page layout has none, 0.8 s for 8 tracks and 190 bars); another track of a score
 that shows them all is not drawn again; the parts of a score far from the screen are not laid out (`content-visibility` in
 `tablature.css`); and Dettato's licence files, which the 1.12.0 source lacks. An edit of a TAB song of 4 tracks and 100 bars
-still takes 9 s on the server, over half of it for parsing five times what are only the text before and after
-(`api.from_yaml` four times, `load_song_text` once, 1.1 s each; a copy of the parsed song takes 0.05 s).
+takes 1.4 to 3 s on the server instead of 8 to over 40. The score is read as JSON when it is one line of JSON, as the app writes
+it (`_json_score` in `song.py`). The strict check and the facts use the edit's own plan and view (`load_for_state` with
+`exact`, `compile_song` with `plan`). A command runs without the beats of the bars it does not touch (`within_patterns` and
+`_own_patterns` in `score_edits.py`); repeat, insert rest, move, transfer voice, transpose and retune can reach other bars and
+still take the whole song. An agent's `by:` marks are one write for all bars (`_agent_marks` in `gui.py`), no longer two
+readings of the song for each.
+
+**Known, both older than this:** `test_native_midi_export_options_batch_cli_agent_and_atomic_failure` fails about one time in
+ten on a busy PC, because it deletes its folder while a render still writes there. And most TAB commands on a selection
+(`_unique_range` in `score_edits.py`) stop with `KeyError: '1'` in a hand-written song that names a pattern with a bare number
+(`1:`); the app itself only takes names that start with a letter.
+
+**Seen once, cause unknown:** in one of some 2,000 test processes every strict check of a song with grace notes, strokes or
+swing began to stop with `TypeError: 'int' object is not iterable`, and only there. The same 660 edits pass in every other
+process, and the code of that step (`_project_performed_attacks`) uses nothing that outlives a check.
 
 **After a change to the page:** `python tools/window_check.py` opens the app's own window hidden and muted, in about five
 seconds, and checks F1 on every tab, or runs the steps it is given (`--help`). The browser tests do not use that window.

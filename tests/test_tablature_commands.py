@@ -3,10 +3,11 @@ import copy
 from fractions import Fraction
 import json
 import unittest
+from unittest.mock import patch
 
 import yaml
 
-from vulturetracker import tablature as tab
+from vulturetracker import score_edits, tablature as tab
 from vulturetracker.model import Cell, Pattern, Module, NOTE_OFF
 from vulturetracker.notation import format_cell, parse_cell
 from tests.test_tablature import beat, fixture, note, plan_fixture
@@ -1271,6 +1272,94 @@ class TestInsertRestCommand(unittest.TestCase):
                                (dict(self.request([1, 1]), extra=1), 'unsupported')):
             with self.subTest(error=error):
                 self.checked(song, raw, request, error)
+
+
+class TestCommandsOnTheirOwnPatterns(unittest.TestCase):
+    """A command is made without the beats of the patterns it doesn't touch: the song, the answer and a refusal's words
+    must be those of the command made on the whole song."""
+
+    def fixture(self):
+        song, raw = plan_fixture()
+        score = song['score']
+        score['patterns']['B']['beats'].append(beat('pause', [1, 1], []))
+        for new, old in (('C', 'A'), ('D', 'B')):   # the same bars again, with the same beat ids and a tie of their own
+            song['patterns'][new] = dict(song['patterns'][old])
+            song['orders'].append(new)
+            score['order_ids'].append('o' + new.lower())
+            score['patterns'][new] = copy.deepcopy(score['patterns'][old])
+            raw.append(Pattern(new, copy.deepcopy(raw['AB'.index(old)].rows)))
+        score['ties'].append({'from': dict(occurrence='oc', note='tailn'), 'to': dict(occurrence='od', note='headn')})
+        tab._beat(score, 'A', 'bass')['id'] = 'rest_pause'   # the name a rest gets in D when its 'pause' is cut
+        return song, raw
+
+    def made(self, song, raw, edit):
+        """The command's song and answer or its refusal, and the patterns whose beats it saw, once per try."""
+        seen, command = [], score_edits._score_command
+        def look(some, *rest):
+            seen.append(''.join(name for name, spec in some['score']['patterns'].items() if spec['beats']))
+            return command(some, *rest)
+        with patch.object(score_edits, '_score_command', look):
+            try:
+                return tab.score_command(song, raw, edit), seen
+            except ValueError as error:
+                return str(error), seen
+
+    def test_the_song_and_the_answer_are_the_whole_songs(self):
+        song, raw = self.fixture()
+        chord = copy.deepcopy(song['score']['patterns']['A']['beats'][0])
+        chord['written'] = short = dict(value=16, dots=0, tuplet=[1, 1])
+        one = lambda occurrence, *beats: dict(occurrence=occurrence, beats=list(beats))
+        tied = dict(selection=[one('oc', 'tail'), one('od', 'head')])
+        for action, own, edit in (
+                ('place', 'AB', dict(occurrence='oa', beat=chord)),
+                ('set_duration', 'AB', dict(one('oa', 'tail'), written=short)),
+                ('set_duration', 'CD', dict(tied, written=short)),
+                ('set_duration', 'CD', dict(one('oc', 'chord', 't1'), written=short, fit='tg_duration')),
+                ('set_expression', 'CD', dict(tied, changes=dict(palm_mute=True))),
+                ('shift_pitch', 'AB', dict(selection=[one('oa', 't1', 't2')], direction=1)),
+                ('clean_beat', 'AB', one('oa', 'chord')),
+                ('remove_unused_voice', 'AB', one('oa', 'chord')),
+                ('cut', 'AB', one('oa', 'chord')), ('cut', 'CD', one('od', 'pause')), ('cut', 'CD', tied), ('rest', 'CD', tied),
+                ('delete', 'AB', dict(selection=[one('oa', 'tail')])), ('delete_beats', 'CD', tied)):
+            with self.subTest(action=action, edit=edit):
+                edit = dict(edit, action=action)
+                if action != 'place':
+                    edit['track'] = 'guitar'
+                if action not in ('place', 'clean_beat', 'remove_unused_voice'):
+                    edit['voice'] = 0
+                before = copy.deepcopy((song, raw))
+                near, seen = self.made(song, raw, edit)
+                self.assertEqual((song, raw), before)
+                with patch.object(score_edits, '_own_patterns', return_value=None):
+                    whole, all_seen = self.made(song, raw, edit)
+                self.assertNotIsInstance(whole, str)
+                self.assertEqual(near, whole)
+                self.assertEqual((seen, all_seen), ([own], ['ABCD']))
+
+    def test_a_refusal_is_the_whole_songs(self):
+        song, raw = self.fixture()
+        song['score']['ties'].pop()   # no tie leads to C
+        guitar = dict(track='guitar', voice=0)
+        for error, edit in (
+                ('external tie', dict(guitar, action='cut', occurrence='oa', beats=['tail'])),
+                ('every onset of the track', dict(guitar, action='cut', selection=[   # C left out
+                    dict(occurrence='ob', beats=['head', 'pause']), dict(occurrence='od', beats=['head'])])),
+                ('unknown beat', dict(guitar, action='set_duration', occurrence='ob', beats=['nope'],
+                                      written=dict(value=4, dots=0, tuplet=[1, 1])))):
+            with self.subTest(error=error):
+                near, seen = self.made(song, raw, edit)
+                self.assertRegex(near, error)
+                self.assertEqual(seen[-1], 'ABCD')
+                with patch.object(score_edits, '_own_patterns', return_value=None):
+                    self.assertEqual(self.made(song, raw, edit)[0], near)
+
+    def test_a_measure_over_two_patterns_brings_the_whole_song(self):
+        song, raw = self.fixture()
+        edit = dict(action='rest', track='guitar', voice=0, selection=[dict(occurrence='od', beats=['head'])])
+        self.assertEqual(self.made(song, raw, edit)[1], ['CD'])
+        song['score']['measures'] = [dict(id='m1', meter=[8, 4], **{'from': dict(occurrence='oa', at=[0, 1]),
+                                                                    'to': dict(occurrence='ob', at=[4, 1])})]
+        self.assertEqual(self.made(song, raw, edit)[1], ['ABCD'])
 
 
 if __name__ == '__main__':

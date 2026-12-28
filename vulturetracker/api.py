@@ -199,14 +199,15 @@ def summarize(mod) -> dict:
     }
 
 
-def compile_song(song_or_path, base_dir=None, *, render_timing=False):
+def compile_song(song_or_path, base_dir=None, *, render_timing=False, plan=None):
     """Returns (it_bytes, module, warnings). Raises SongError.
 
     render_timing enables export-only sampled passages for bounded sub-tick
     performance. Strict editing/validation callers retain the default refusal.
+    plan: this very song's exact plan at 44100 Hz, when the caller has made it.
     """
     text, bdir, name = _load(song_or_path, base_dir)
-    mod, warnings = load_song_text(text, bdir, name, render_timing=render_timing)
+    mod, warnings = load_song_text(text, bdir, name, render_timing=render_timing, plan=plan)
     return write_it(mod), mod, warnings
 
 

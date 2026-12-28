@@ -3239,6 +3239,44 @@ def _matrix_entry(song, raw_patterns, edit):
         for n in b['notes']]
     return candidate, result
 
+def within_patterns(song, names, change):
+    """change(song) -> (candidate, result), for a change that keeps to the beats of the named patterns, made without the
+    beats of the others: each of its steps copies and checks the whole score it is given, up to a second for 8,000 notes.
+    A refusal is the whole song's. Compile the candidate: only that checks it against the beats left out."""
+    score = song.get('score')
+    if not score:
+        return change(song)
+    pattern_of = dict(zip(score['order_ids'], map(str, song['orders'])))
+    ties = score.get('ties') or []
+    near = [t for t in ties if any(pattern_of[e['occurrence']] in names for e in t.values())]
+    kept = {*names, *(pattern_of[e['occurrence']] for t in near for e in t.values())}
+    few = dict(song, score=dict(score, patterns={n: p if n in kept else dict(p, beats=[]) for n, p in score['patterns'].items()}))
+    if ties:
+        few['score']['ties'] = near
+    try:
+        candidate, result = change(few)
+    except ValueError:
+        return change(song)
+    changed = candidate['score']
+    changed['patterns'].update((n, p) for n, p in score['patterns'].items() if n not in kept)
+    if ties:
+        changed['ties'] = [t for t in ties if t not in near or t in changed['ties']]
+    return candidate, result
+
+def _own_patterns(song, edit):
+    """The patterns a command on a selection keeps to; None when it can reach others, or when it is for the command to
+    say what is wrong with the selection."""
+    score = song.get('score') or {}
+    if edit.get('action') not in ('place', 'set_duration', 'set_expression', 'shift_pitch', 'clean_beat', 'remove_unused_voice',
+                                  'cut', 'rest', 'delete', 'delete_beats') or any(
+            m['from']['occurrence'] != m['to']['occurrence'] for m in score.get('measures') or []):
+        return None
+    try:
+        places = [score['order_ids'].index(g['occurrence']) for g in (edit['selection'] if 'selection' in edit else [edit])]
+        return {str(o) for o in song['orders'][min(places):max(places) + 1]}
+    except (KeyError, TypeError, ValueError):
+        return None
+
 def score_command(song, raw_patterns, edit):
     """Native Cut/Repeat/Place, as one immutable candidate and selection result.
 
@@ -3266,6 +3304,12 @@ def score_command(song, raw_patterns, edit):
                 selected = ids[min(ids.index(o) for o in selected):]
             song, raw_patterns = independent_score_occurrences(song, raw_patterns, selected)
     edit = {k: v for k, v in edit.items() if k != 'independent'}
+    names = _own_patterns(song, edit)
+    if names:
+        return within_patterns(song, names, lambda few: _score_command(few, raw_patterns, edit))
+    return _score_command(song, raw_patterns, edit)
+
+def _score_command(song, raw_patterns, edit):
     action = edit.get('action')
     if action == 'matrix_entry':
         return _matrix_entry(song, raw_patterns, edit)
@@ -3463,7 +3507,7 @@ def score_command(song, raw_patterns, edit):
                             bounds[0] <= r['start'] < bounds[1]), default=record['start'] + distance)
                 fill = duration_quarters(b['written'])
                 if last + fill <= bounds[1]:
-                    rest = dict(id=_local_id('rest_' + b['id'], {r['beat']['id'] for r in records}),
+                    rest = dict(id=_local_id('rest_' + b['id'], {r['beat']['id'] for r in records if r['oid'] == oid}),
                         track=track, voice=b.get('voice', 0), at=_pair(last - origin),
                         written=copy.deepcopy(b['written']), notes=[])
                     targets = _beat_cohorts(r['beat'] for r in records if r['oid'] == oid and

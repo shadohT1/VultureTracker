@@ -63,6 +63,10 @@ def replace_values(text, replacements):
     added in front of its mapping's first key, in that mapping's layout."""
     root = yaml.compose(text, Loader=api._Loader)
     edits, inserts = {}, {}
+
+    def put(into, place, new):
+        if into.setdefault(place, new) != new:
+            raise ValueError('Shared YAML alias needs different values; expand that alias before editing')
     for keys, value in replacements:
         node = root
         encoded = json.dumps(value, ensure_ascii=False)  # JSON is valid flow YAML, with unambiguous quoting
@@ -72,7 +76,7 @@ def replace_values(text, replacements):
                 if found is None and i == len(keys) - 1 and node.value:
                     first = node.value[0][0]
                     sep = ', ' if node.flow_style else '\n' + ' ' * first.start_mark.column
-                    inserts[first.start_mark.index] = inserts.get(first.start_mark.index, '') + f'{key}: {encoded}{sep}'
+                    put(inserts.setdefault(first.start_mark.index, {}), key, f'{key}: {encoded}{sep}')
                     break
                 if found is None:
                     raise ValueError(f'{keys}: not in the song file')
@@ -88,10 +92,8 @@ def replace_values(text, replacements):
                 newline = raw.rfind('\n')
                 if newline >= 0 and not raw[newline:].strip():
                     encoded += raw[newline:]  # block-node spans include the separator before the following key
-            if span in edits and edits[span] != encoded:
-                raise ValueError('Shared YAML alias needs different values; expand that alias before editing')
-            edits[span] = encoded
-    for (a, b), encoded in sorted([*edits.items(), *(((a, a), t) for a, t in inserts.items())], reverse=True):
+            put(edits, span, encoded)
+    for (a, b), encoded in sorted([*edits.items(), *(((a, a), ''.join(t.values())) for a, t in inserts.items())], reverse=True):
         text = text[:a] + encoded + text[b:]
     return text
 

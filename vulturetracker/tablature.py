@@ -118,7 +118,7 @@ from .score_it import (
 )
 from .score_edits import (
     _repair_fingering, validate_tuning_preset, score_template, new_score_song, track_command,
-    apply_score_edit, _delete_incident_ties, transform_native_selections,
+    apply_score_edit, within_patterns, _delete_incident_ties, transform_native_selections,
     translate_native_pattern_edits, translate_pattern_edits, resize_beat, _written_for,
     promote_pattern, _local_id, _split_written, _place_measure_bounds, _repair_duration_ties,
     _place_score_beat, _fit_score_beat, _set_duration_range, _grow_free_measure, _set_duration_free,

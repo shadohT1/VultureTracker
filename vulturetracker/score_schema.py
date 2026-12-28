@@ -4,6 +4,7 @@ import re
 from bisect import bisect_right
 from dataclasses import dataclass, field
 from fractions import Fraction
+from functools import lru_cache
 from .notation import format_cell
 
 
@@ -49,12 +50,18 @@ def _keys(value, allowed, where):
     if set(value) - set(allowed):
         raise ValueError(f'{where}: unsupported fields {sorted(set(value) - set(allowed), key=str)}')
 
+_ratio = lru_cache(65536)(Fraction)  # a score has few different times and thousands of each
+
+@lru_cache(4096)
+def _quarters(value, dots, enters, times):
+    return Fraction(4, value) * (2 - Fraction(1, 2 ** dots)) / Fraction(enters, times)
+
 def _fraction(value, where, positive=False):
     if not isinstance(value, list) or len(value) != 2:
         raise ValueError(f'{where}: expected [numerator, denominator]')
     a = _int(value[0], 1 if positive else 0, 1000000, where)
     b = _int(value[1], 1, 1000000, where)
-    return Fraction(a, b)
+    return _ratio(a, b)
 
 def _pair(value):
     return [value.numerator, value.denominator]
@@ -218,7 +225,7 @@ def duration_quarters(written):
         raise ValueError('duration value: expected a power of two through 64')
     dots = _int(written.get('dots', 0), 0, 2, 'duration dots')
     division = _fraction(written.get('tuplet', [1, 1]), 'duration tuplet', True)
-    return Fraction(4, value) * (2 - Fraction(1, 2 ** dots)) / division
+    return _quarters(value, dots, division.numerator, division.denominator)
 
 def _channels(song):
     value = song.get('module', {}).get('channels', 0)
@@ -808,9 +815,10 @@ def _validate_measure_timeline(score, occurrence_spans):
         spans.append((start, end, measure))
     return spans
 
-def _score_timeline(song, raw_patterns):
-    """Validated musical coordinates, independent of IT cells or sample frames."""
-    validate_score(song)
+def _score_timeline(song, raw_patterns, *, valid=False):
+    """Validated musical coordinates, independent of IT cells or sample frames. valid: validate_score has passed on it."""
+    if not valid:
+        validate_score(song)
     if 'score' not in song:
         raise ValueError('exact score timeline requires a score')
     score = song['score']

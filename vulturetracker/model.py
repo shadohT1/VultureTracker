@@ -20,6 +20,9 @@ class Cell:
     def is_empty(self):
         return self.note is None and not self.instrument and self.volcmd is None and not self.effect and not self.param
 
+    def __deepcopy__(self, memo):  # five times faster than the general way, and a TAB edit copies every cell
+        return Cell(self.note, self.instrument, self.volcmd, self.effect, self.param)
+
 
 @dataclass
 class Pattern:

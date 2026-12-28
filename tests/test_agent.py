@@ -2066,6 +2066,63 @@ class NativeScoreAgentTests(unittest.TestCase):
         self.assertIn('approved', refused['error'])
         self.assertEqual((st.song_path.read_bytes(), len(st.history)), (saved, history))
 
+    def test_marks_of_an_edit_are_one_write_wherever_the_braces_of_a_pattern_stand(self):
+        import copy
+        from vulturetracker import api, gui, project
+        song = self.song()
+        song['score']['patterns']['a']['beats'][0].update(at=[0, 1], written={'value': 4})  # a rhythm that every command allows
+        for name in 'cdef':  # four bars more, played after the others
+            song['patterns'][name] = copy.deepcopy(song['patterns']['a'])
+            song['score']['patterns'][name] = copy.deepcopy(song['score']['patterns']['a'])
+            song['orders'].append(name)
+            song['score']['order_ids'].append(f'{name}_visit')
+        st = self.state(song)
+        text, braces = st.text, "{rows: 48, data: ''}"
+        for name in 'aecf':  # b and d beside their names; a and e below, as an edit of an indented pattern leaves them; c and f indented
+            self.assertIn(f'  {name}: {braces}\n', text)
+            text = text.replace(f'  {name}: {braces}\n', f"  {name}:\n    {braces if name in 'ae' else 'rows: 48'}\n")
+        st._commit(text)
+        command = {'action': 'track_clone', 'track': 'guitar'}
+        with mock.patch.object(gui, 'replace_values', side_effect=project.replace_values) as write:
+            result = agent.run(st, 'score_command', {'revision': st.text_sha(), 'command': command})
+        self.assertNotIn('error', result, result)
+        self.assertEqual(write.call_count, 2)  # the change and the marks, not one more for every pattern
+        self.assertEqual({name: st.pattern_entry(name).get('by') for name in 'abcdef'}, dict.fromkeys('abcdef', 'you and agent'))
+        edit = {'op': 'note_set', 'pattern': 'a', 'beat': 'chord', 'note': {'id': 'e', 'fret': 3}}
+        with mock.patch.object(gui, 'replace_values', side_effect=project.replace_values) as write:
+            result = agent.run(st, 'edit_score', {'revision': st.text_sha(), 'edit': edit})
+        self.assertTrue(result.get('ok'), result)
+        self.assertEqual(write.call_count, 1)  # its mark stands already
+        self.assertEqual(api.from_yaml(st.song_path.read_text('utf-8'))['patterns'], st.song['patterns'])
+        st.song_edit([{'op': 'mark', 'what': 'pattern', 'key': 'e', 'approved': True}])  # below its name too
+        self.assertTrue(st.pattern_entry('e')['approved'])
+
+    def test_marks_of_a_new_bar_and_of_one_with_tracker_notes(self):
+        import copy
+        song = self.song()
+        song['score']['patterns']['a']['beats'][0].update(at=[0, 1], written={'value': 4})
+        song['patterns']['c'] = {'rows': 48, 'data': '00: ' + '... .. ... ... | ' * 5 + 'C-4 01 ... ...\n'}
+        song['score']['patterns']['c'] = dict(copy.deepcopy(song['score']['patterns']['a']), beats=[])
+        song['orders'] += ['a', 'c']
+        song['score']['order_ids'] += ['again', 'c_visit']
+        st = self.state(song)
+        beat = dict(id='new', track='guitar', voice=0, at=[1, 1], written={'value': 4},
+                    notes=[dict(id='n', pitch=64, string=1, fret=0, channel=0, velocity=95)])
+        for command in (dict(action='set_stem', occurrence='first', track='guitar', beat='chord', stem='up', independent=True),
+                        dict(action='place', occurrence='c_visit', beat=beat)):
+            result = agent.run(st, 'score_command', {'revision': st.text_sha(), 'command': command})
+            self.assertTrue(result.get('ok'), result)
+        self.assertEqual({name: st.pattern_entry(name).get('by') for name in st.song['patterns']},
+                         {'a': None, 'a_independent': 'agent', 'b': None, 'c': 'you and agent'})
+
+    def test_marks_of_patterns_that_share_an_alias(self):
+        from vulturetracker import project
+        text = "patterns:\n  a: &bar {rows: 48}\n  b: *bar\n"
+        both = [(('patterns', name, 'by'), 'agent') for name in 'ab']
+        self.assertEqual(project.replace_values(text, both), 'patterns:\n  a: &bar {by: "agent", rows: 48}\n  b: *bar\n')
+        with self.assertRaisesRegex(ValueError, 'Shared YAML alias'):
+            project.replace_values(text, [both[0], (both[1][0], 'you and agent')])
+
     def test_exact_agent_read_edit_and_transform_refusal(self):
         st = self.state(self.song())
         view = agent.run(st, 'read_score', {'pattern': 'a'})

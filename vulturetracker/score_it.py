@@ -137,10 +137,11 @@ def sampled_timing_projection(song, module, default_volume):
     module.message += '\n' + '\n'.join(d for d in projection.diagnostics if d.startswith('IT timing:'))
     return projection
 
-def project_score(song, raw_patterns, default_volume=None, *, _plan=None):
-    """Try the authored rows first, then subdivide only exact IT-cell collisions."""
+def project_score(song, raw_patterns, default_volume=None, *, plan=None, _plan=None):
+    """Try the authored rows first, then subdivide only exact IT-cell collisions. plan: the song's own, when the caller has it."""
+    made = [plan] if plan else []  # at most once, and only when it is needed
     try:
-        return _project_score(song, raw_patterns, default_volume, _plan=_plan)
+        return _project_score(song, raw_patterns, default_volume, _plan=_plan, _made=made)
     except ValueError as error:
         if _has_repeats(song):
             raise  # The expanded traversal retries its own exact cells.
@@ -150,7 +151,7 @@ def project_score(song, raw_patterns, default_volume=None, *, _plan=None):
                 'delayed technique release would delay', 'note delay beyond SDf',
                 'row quantization loses a pitch', 'row-quantized pitch exceeds')):
             raise
-        plan = _plan or _call_playback_plan(song, raw_patterns)
+        plan = _plan or (made[0] if made else _call_playback_plan(song, raw_patterns))
         speed = song.get('module', {}).get('speed', 6)
         finer = 1 if ('row quantization loses a pitch' in message or 'row-quantized pitch exceeds' in message) else speed
         final_pulses = {}
@@ -201,7 +202,7 @@ def project_score(song, raw_patterns, default_volume=None, *, _plan=None):
                                   'tempo, tick duration and source patterns are unchanged.')
         return result
 
-def _project_score(song, raw_patterns, default_volume=None, *, _plan=None):
+def _project_score(song, raw_patterns, default_volume=None, *, _plan=None, _made=None):
     """Return fresh patterns and JSON-safe links; never mutate cached compiler cells.
 
     The standalone IT conversion. An authored velocity scales the attack's volume as native playback does (gain
@@ -218,7 +219,7 @@ def _project_score(song, raw_patterns, default_volume=None, *, _plan=None):
     if any(b.get('chord') is not None for p in score['patterns'].values() for b in p['beats']):
         projection.diagnostics.append('IT notation: chord diagrams omitted; diagrams do not generate notes. Existing chord notes and source diagrams are retained.')
     if _has_repeats(song):
-        result = _project_repeated_score(song, raw_patterns, default_volume)
+        result = _project_repeated_score(song, raw_patterns, default_volume, _made[0] if _made else None)
         result.diagnostics = list(dict.fromkeys(projection.diagnostics + result.diagnostics))
         return result
     has_swing = any(m.get('swing', 'none') != 'none' for m in score.get('measures', []))
@@ -325,7 +326,11 @@ def _project_score(song, raw_patterns, default_volume=None, *, _plan=None):
                any(n.get(k) for n in b['notes'] for k in _IT_TECHNIQUES) for b in spec['beats'])
                for name, spec in score['patterns'].items()):
             raise ValueError('unplayed pattern has techniques without a performed context; include it in orders')
-        _plan = _plan or _call_playback_plan(song, raw_patterns)
+        if not _plan:
+            _made = [] if _made is None else _made
+            if not _made:
+                _made.append(_call_playback_plan(song, raw_patterns))
+            _plan, = _made
         for position in _plan['positions']:
             if position.get('swing'):
                 records[orders[occurrences[position['occurrence']]], position['note']]['swing'] = True
@@ -808,13 +813,13 @@ def _project_performed_releases(plan, projection, records, orders, names, starts
         projection.diagnostics.append('IT repetition: final pulse key-off extended by 1/960 quarter to an exact IT tick '
                                       '(62.5/tempo milliseconds); attacks unchanged, plus IT audio-tick rounding')
 
-def _project_repeated_score(song, raw_patterns, default_volume):
+def _project_repeated_score(song, raw_patterns, default_volume, plan=None):
     """Strict IT export of the existing performed traversal, without editing the source.
 
     Each played fragment gets its own tracker pattern: attacks/releases may differ by
     pass (especially ties). The native traversal owns endings, tempo resets and ties.
     """
-    source = _score_timeline(song, raw_patterns)
+    source = _score_timeline(song, raw_patterns, valid=True)
     if source['conflicts']:
         raise ValueError(source['conflicts'][0]['message'])
     visits = _repeat_visits(source)
@@ -822,10 +827,8 @@ def _project_repeated_score(song, raw_patterns, default_volume):
         raise ValueError('standalone repeat IT exceeds 254 played fragment patterns')
     backing, _ = _repeat_backing(song, raw_patterns, source, visits)
     timeline = _repeat_timeline(source, visits, backing)
-    expanded = copy.deepcopy(song)
+    expanded = copy.deepcopy(dict(song, patterns={}, orders=[], score=dict(song['score'], patterns={}, order_ids=[], ties=[], measures=[])))
     score = expanded['score']
-    score.update(patterns={}, order_ids=[], ties=[], measures=[])
-    expanded.update(patterns={}, orders=[])
     patterns = []
     measure_groups = {}
     originals = {m['id']: m for m in song['score']['measures']}
@@ -856,10 +859,10 @@ def _project_repeated_score(song, raw_patterns, default_volume):
         a, b = timeline['by_id'][origin], timeline['by_id'][target]
         score['ties'].append({'from': dict(occurrence=a['occurrence'], note=a['note']),
                               'to': dict(occurrence=b['occurrence'], note=b['note'])})
-    technique_plan = (_call_playback_plan(song, backing, timeline=timeline)
+    technique_plan = (plan or _call_playback_plan(song, backing, timeline=timeline)
                       if any(m.get('swing', 'none') != 'none' for m in song['score'].get('measures', [])) or
                          any(b.get('stroke') is not None or any(n.get(k) for n in b['notes'] for k in _IT_TECHNIQUES)
                              for p in song['score']['patterns'].values() for b in p['beats']) else None)
-    result = project_score(expanded, patterns, default_volume, _plan=technique_plan)
+    result = project_score(expanded, patterns, default_volume, plan=plan, _plan=technique_plan)
     result.orders = list(range(len(patterns)))
     return result

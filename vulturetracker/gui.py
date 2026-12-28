@@ -287,8 +287,9 @@ def song_facts(text, base_dir, name):
     return facts_of(*load_for_state(text, base_dir, name))
 
 
-def load_for_state(text, base_dir=".", name="<song>"):
-    """State validates exact scores at a reference rate; each player prepares its actual mixer rate separately."""
+def load_for_state(text, base_dir=".", name="<song>", exact=False):
+    """State validates exact scores at a reference rate; each player prepares its actual mixer rate separately.
+    exact: refused also when a standalone IT cannot keep the score's timing."""
     loaded = load_song_text(text, base_dir, name, native_score_rate=44100)
     mod = loaded[0]
     if mod.native_score is not None:
@@ -297,6 +298,8 @@ def load_for_state(text, base_dir=".", name="<song>"):
         missing = voice_references(song, mod) - {int(n) for n in song.get(kind, {})}
         if missing:
             raise SongError([f'{name}: score references missing {kind}: {sorted(missing)}'])
+    if exact:
+        api.compile_song(text, base_dir, plan=mod.native_score and mod.native_score['plan'])
     return loaded
 
 
@@ -493,7 +496,13 @@ def facts_of(mod, warnings, it=None):
                     rows = len(mod.patterns[mod.orders[i]].rows)
                     starts[i] = next((v for v in (lm.order_start(i, r) for r in range(1, rows)) if v < duration), duration)
     points = sorted({*starts.values(), duration})
-    native_onsets = native_actions(mod) if native else []
+    onsets, notes = {}, {}  # by order, by occurrence
+    for event in native_actions(mod) if native else ():
+        if event['type'] == 'note_on':
+            onsets.setdefault(plan['occurrences'][event['order']].get('source_order', event['order']), []).append(event)
+    for position in native['view']['positions'] if native else ():
+        if position['kind'] == 'note':
+            notes.setdefault(position['occurrence'], []).append(position)
     resolved_positions = {p['id']: p for p in native['plan']['positions']} if native else {}
     for i, o in enumerate(mod.orders):
         if o >= 254:
@@ -511,19 +520,13 @@ def facts_of(mod, warnings, it=None):
                     if smp:
                         per_ch[ch].add(smp)
         if native:
-            for event in native_onsets:
-                event_order = plan['occurrences'][event['order']].get('source_order', event['order'])
-                if event['type'] != 'note_on' or event_order != i:
-                    continue
+            for event in onsets.get(i, ()):
                 ins, pitch = event['instrument'], event['pitch']
                 smp = (ins if mod.instruments is None else mod.instruments[ins - 1].keymap[pitch][1]
                        if 0 < ins <= len(mod.instruments) else 0)
                 if smp:
                     per_ch[event['ch']].add(smp)
-            occurrence = source_occurrences[i]['id']
-            for position in native['view']['positions']:
-                if position['kind'] != 'note' or position['occurrence'] != occurrence:
-                    continue
+            for position in notes.get(source_occurrences[i]['id'], ()):
                 resolved = resolved_positions.get(position['id'])
                 if resolved is None:
                     continue  # Unplayed endings have no performed instrument state.
@@ -803,10 +806,11 @@ class State(RenderQueueMixin):
 
     # ---- song
 
-    def reload(self, archive=True, loaded=None):
+    def reload(self, archive=True, loaded=None, facts=None):
         """Re-read the song. `archive`: notes made against another version of the song text move to their archive
         (the song changed outside the app: a rebuild); the app's own writes pass False, so a slot write mid-session
-        keeps the notes. `loaded`: the (module, warnings) of this very text, already compiled by the caller."""
+        keeps the notes. `loaded`: the (module, warnings) of this very text, already compiled by the caller; `facts`:
+        their facts_of, when the caller has it too."""
         with self.lock:
             raw = self.song_path.read_bytes()
             if archive and self.text and raw != self._raw:
@@ -823,7 +827,7 @@ class State(RenderQueueMixin):
                     loaded = None  # A strict export result cannot become State's residual/score model.
                 mod, warnings = loaded or load_for_state(self.text, self.base_dir, str(self.song_path))
                 it = None if mod.native_score is not None else write_it(mod)
-                facts = facts_of(mod, warnings, it)
+                facts = facts or facts_of(mod, warnings, it)
                 self.mod, self.it, self.facts = mod, it, facts
                 self.sound_table = None
                 self.error = None
@@ -1956,8 +1960,8 @@ class State(RenderQueueMixin):
         with self.lock:
             self._need_compiled()
             if self.mod.native_score is not None:
-                view = copy.deepcopy(self.mod.native_score['view'])
-                return {**view, "score": copy.deepcopy(self.song.get('score')), "revision": self.text_sha(),
+                view = self.mod.native_score['view']  # an edit makes a new song and view: neither changes once it is here
+                return {**view, "score": self.song.get('score'), "revision": self.text_sha(),
                         "measure_errors": measure_errors(self.song, {p.name: len(p.rows) for p in self.mod.patterns}),
                         "title": self.song.get('score', {}).get('metadata', {}).get('title', self.mod.title), "song": str(self.song_path), "native": True,
                         "raw_positions": native_raw_note_view(self.song, self.mod.patterns, view=view),
@@ -2047,7 +2051,8 @@ class State(RenderQueueMixin):
 
     def score_edit(self, edit, who=None, guard=None):
         """A native TAB edit is a single existing song/history transaction."""
-        from .tablature import apply_score_edit, resize_beat, move_note, move_beat, promote_pattern, paste_score_clipboard, tempo_edit
+        from .tablature import (apply_score_edit, within_patterns, resize_beat, move_note, move_beat, promote_pattern,
+                                paste_score_clipboard, tempo_edit)
         with self.lock:
             if self.dirty():
                 raise ValueError("the song changed on disk: RELOAD first")
@@ -2061,7 +2066,7 @@ class State(RenderQueueMixin):
                     edit = {**edit, 'pattern': name}
             if name is not None and self.pattern_entry(name).get("approved"):
                 raise ValueError(f"pattern '{name}' is approved: clear its mark in the SONG tab first")
-            residual = []
+            residual, steps = [], []
             paste_report = {}
             model = self.mod if self.mod.native_score is not None else self.mod.score_projection
             if edit.get('op') == 'tempo_set':
@@ -2076,7 +2081,7 @@ class State(RenderQueueMixin):
                 patches = edit.get('notes')
                 if not isinstance(patches, list) or not 1 <= len(patches) <= 1024:
                     raise ValueError('notes_set requires 1..1024 note patches')
-                candidate, seen = self.song, set()
+                steps, seen = [], set()
                 for patch in patches:
                     if (not isinstance(patch, dict) or set(patch) != {'beat', 'note'} or
                             not isinstance(patch.get('note'), dict)):
@@ -2085,8 +2090,7 @@ class State(RenderQueueMixin):
                     if not all(isinstance(key, str) for key in identity) or identity in seen:
                         raise ValueError('note patches need distinct beat/note identities')
                     seen.add(identity)
-                    candidate = apply_score_edit(candidate, dict(op='note_set', pattern=name,
-                                                                 beat=patch['beat'], note=patch['note']))
+                    steps.append(dict(op='note_set', pattern=name, beat=patch['beat'], note=patch['note']))
             elif edit.get('op') == 'promote_pattern':
                 if model is None:
                     raise ValueError('Set up a TAB track before adopting Pattern notes')
@@ -2111,7 +2115,13 @@ class State(RenderQueueMixin):
                                                  track_map=edit.get('track_map'), mode=edit.get('mode'), voice_map=edit.get('voice_map'),
                                                  independent=edit.get('independent', False), report=paste_report)
             else:
-                candidate = apply_score_edit(self.song, {k: v for k, v in edit.items() if k != 'revision'})
+                steps = [{k: v for k, v in edit.items() if k != 'revision'}]
+            if steps:
+                def change(song):
+                    for step in steps:
+                        song = apply_score_edit(song, step)
+                    return song, None
+                candidate, _ = within_patterns(self.song, {name}, change) if name else change(self.song)
             if not residual and candidate['score'] == self.song.get('score'):
                 return  # A semantic no-op must not reformat YAML or consume undo history.
             lines = self.text.splitlines(keepends=True)
@@ -2120,20 +2130,19 @@ class State(RenderQueueMixin):
                 self._edit_block(lines, index, cells, pat=raw_patterns[index])
             updates = [(('score',), candidate['score'])]
             if edit.get('op') == 'beats_paste':
-                api.compile_song(candidate, self.base_dir)
                 updates.extend((('patterns', name), entry) for name, entry in candidate['patterns'].items()
                                if name not in self.song['patterns'])
                 if candidate['orders'] != self.song['orders']:
                     updates.append((('orders',), candidate['orders']))
             new = replace_values(''.join(lines), updates)
-            loaded = load_for_state(new, self.base_dir, str(self.song_path))
+            loaded = load_for_state(new, self.base_dir, str(self.song_path), exact=edit.get('op') == 'beats_paste')
             paste_selection = paste_report.get('selection')
             if paste_selection is None and edit.get('op') == 'beats_paste' and edit.get('occurrence') and loaded[0].native_score is not None:
-                from .tablature import authoring_view, duration_quarters
+                from .tablature import duration_quarters
                 tracks = {(edit.get('track_map') or {}).get(b['track'], b['track']) for b in edit['clipboard']['beats']}
                 if len(tracks) == 1:
                     track = next(iter(tracks))
-                    view = authoring_view(candidate, loaded[0].patterns)
+                    view = loaded[0].native_score['view']
                     own = next(o for o in view['occurrences'] if o['id'] == edit['occurrence'])
                     row = Fraction(*edit['row']) if isinstance(edit['row'], list) else Fraction(edit['row'])
                     start = Fraction(*own['at']) + row * Fraction(*view['row_step'])
@@ -2161,15 +2170,7 @@ class State(RenderQueueMixin):
                     if self.pattern_entry(pattern.name).get('approved'):
                         raise ValueError(f"pattern '{pattern.name}' is approved: clear its mark in the SONG tab first")
             if who == 'agent':
-                lines = new.splitlines(keepends=True)
-                for pi, pattern in enumerate(self.mod.patterns):
-                    if pattern.name in changed:
-                        current = self.pattern_entry(pattern.name).get('by')
-                        blank = (all(c.is_empty() for row in pattern.rows for c in row) and
-                                 not old_score.get('patterns', {}).get(pattern.name, {}).get('beats'))
-                        mark = 'agent' if current == 'agent' or current is None and blank else 'you and agent'
-                        self._pattern_mark(lines, pattern.name, {'by': mark})
-                new = ''.join(lines)
+                new = self._agent_marks(new, changed)
             self._commit(new, loaded=loaded, guard=guard)
 
             if paste_selection is not None:
@@ -2224,10 +2225,9 @@ class State(RenderQueueMixin):
                         self.song['score']['patterns'].get(pattern.name) != candidate['score']['patterns'].get(pattern.name)):
                     if self.pattern_entry(pattern.name).get('approved'):
                         raise ValueError(f"pattern '{pattern.name}' is approved: clear its mark in the SONG tab first")
-            # The native plan, tracker export and live engine all consume this same binding.
-            api.compile_song(candidate, self.base_dir)
             new = replace_values(self.text, [(('score',), candidate['score'])])
-            loaded = load_for_state(new, self.base_dir, str(self.song_path))
+            # The native plan, tracker export and live engine all consume this same binding.
+            loaded = load_for_state(new, self.base_dir, str(self.song_path), exact=True)
             self._commit(new, loaded=loaded, guard=guard)
             detail = f'{overrides} note sound overrides ' + ('replaced.' if replace else 'preserved.')
             return dict(result, revision=self.text_sha(), report=f'Assigned sound {number:02d} to {identity}. {detail}')
@@ -2253,7 +2253,6 @@ class State(RenderQueueMixin):
                            mix.get('pan', {}).get(str(ch), self.mod.channels[ch].pan)) for ch in channels}
                 if len(states) != 1:
                     raise ValueError('This part has different channel mix or mute settings; align them before separating voices')
-                api.compile_song(candidate, self.base_dir)
             if candidate == self.song and list(candidate.get('score', {}).get('tracks', {})) == list(self.song.get('score', {}).get('tracks', {})):
                 return dict(ok=True, **result, revision=self.text_sha())
             duration_edit = body.get('action') == 'set_duration'
@@ -2262,9 +2261,6 @@ class State(RenderQueueMixin):
                 previous = next((b for b in self.song['score']['patterns'].get(name, {}).get('beats', [])
                                  if b['id'] == body['beat']['id']), None)
                 duration_edit = previous is not None and previous['written'] != body['beat']['written']
-            if body.get('action') in ('matrix_entry', 'shift_pitch', 'set_expression', 'cut', 'repeat', 'rest', 'delete', 'delete_beats', 'clean_beat', 'move_beats', 'transfer_voice', 'track_add', 'track_clone', 'track_remove', 'track_move') or duration_edit:
-                # Single-beat and range duration edits promise the same exact standalone IT timing.
-                api.compile_song(candidate, self.base_dir)
             changes = [(('score',), candidate['score'])]
             if candidate['module'] != self.song['module']:
                 changes.append((('module',), candidate['module']))
@@ -2293,16 +2289,11 @@ class State(RenderQueueMixin):
                                   {'op': 'pattern_rows', 'name': n, 'rows': candidate['patterns'][n]['rows']}, [])
                 new = ''.join(lines)
             if who == 'agent':
-                lines = new.splitlines(keepends=True)
-                for name in changed:
-                    previous = self.pattern_entry(name).get('by')
-                    old = self.song['score']['patterns'].get(name, {}).get('beats', [])
-                    raw = next((p for p in self.mod.patterns if p.name == name), None)
-                    blank = not old and (raw is None or all(c.is_empty() for row in raw.rows for c in row))
-                    mark = 'agent' if previous == 'agent' or previous is None and blank else 'you and agent'
-                    self._pattern_mark(lines, name, {'by': mark})
-                new = ''.join(lines)
-            loaded = load_for_state(new, self.base_dir, str(self.song_path))
+                new = self._agent_marks(new, changed)
+            # Single-beat and range duration edits promise the same exact standalone IT timing.
+            loaded = load_for_state(new, self.base_dir, str(self.song_path), exact=duration_edit or body.get('action') in (
+                'matrix_entry', 'shift_pitch', 'set_expression', 'cut', 'repeat', 'rest', 'delete', 'delete_beats', 'clean_beat',
+                'move_beats', 'transfer_voice', 'route_voices', 'track_add', 'track_clone', 'track_remove', 'track_move'))
             self._commit(new, loaded=loaded, guard=guard)
             return dict(ok=True, **result, revision=self.text_sha())
 
@@ -2357,8 +2348,7 @@ class State(RenderQueueMixin):
                     (('orders',), after), (('score',), plan['song']['score'])])
                 if new == self.text:
                     return dict(ok=True, report=plan['report'], revision=self.text_sha())
-                api.compile_song(api.from_yaml(new), self.base_dir)
-                loaded = load_for_state(new, self.base_dir, str(self.song_path))
+                loaded = load_for_state(new, self.base_dir, str(self.song_path), exact=True)
                 self._commit(new, loaded=loaded, meta=meta, guard=guard)
                 return dict(ok=True, report=plan['report'], revision=self.text_sha())
             for name, spec in plan['created'].items():
@@ -2375,8 +2365,7 @@ class State(RenderQueueMixin):
             new = replace_values(''.join(lines), [(('score',), plan['song']['score'])])
             if new == self.text:
                 return dict(ok=True, report=plan['report'], revision=self.text_sha())
-            api.compile_song(api.from_yaml(new), self.base_dir)
-            loaded = load_for_state(new, self.base_dir, str(self.song_path))
+            loaded = load_for_state(new, self.base_dir, str(self.song_path), exact=True)
             self._commit(new, loaded=loaded, meta=meta, guard=guard)
             return dict(ok=True, report=plan['report'], revision=self.text_sha())
 
@@ -2386,10 +2375,24 @@ class State(RenderQueueMixin):
         e = next((v for k, v in pats.items() if str(k) == str(name)), None)
         return e if isinstance(e, dict) else {}
 
+    def _agent_marks(self, text, names):
+        """`text` with the patterns an agent's TAB edit changes marked `by`: "agent", or "you and agent" where notes stood.
+        One write for all of them: a new track changes every pattern."""
+        raw, marks = {p.name: p for p in self.mod.patterns}, []
+        for name in names:
+            entry = self.pattern_entry(name)
+            blank = (not self.song.get('score', {}).get('patterns', {}).get(name, {}).get('beats') and
+                     (name not in raw or all(c.is_empty() for row in raw[name].rows for c in row)))
+            now = entry.get('by')
+            mark = 'agent' if now == 'agent' or now is None and blank else 'you and agent'
+            if mark != now and (entry or name not in raw):  # a pattern written as one block carries no marks
+                marks.append((('patterns', name, 'by'), mark))
+        return replace_values(text, marks) if marks else text
+
     def _pattern_mark(self, lines, name, fields):
         """Pattern `name`'s marks (`by`, `approved`) set in `lines`; a value of None or False removes the key."""
         j = self._pattern_key(lines, name)
-        if lines[j].split("#")[0].split(":", 1)[1].strip():
+        if lines[j].split("#")[0].split(":", 1)[1].strip() or "".join(lines[j + 1:j + 2]).lstrip().startswith("{"):
             if self.mod is not None and self.mod.native_score is not None:
                 current = api.from_yaml(''.join(lines))
                 key = next(k for k in current['patterns'] if str(k) == str(name))
@@ -2518,7 +2521,7 @@ class State(RenderQueueMixin):
     def _asset_paths(self, text, meta=None):
         paths = set()
         try:
-            doc = api.from_yaml(text)
+            doc = self.song if text is self.text else api.from_yaml(text)
         except yaml.YAMLError:  # a song that is no valid YAML (a checkpoint brings back one that is): no files to name
             doc = None
         doc = doc if isinstance(doc, dict) else {}
@@ -2697,8 +2700,8 @@ class State(RenderQueueMixin):
         if loaded is not None and loaded[0].score_projection is not None:
             loaded = None
         loaded = loaded or load_for_state(new, self.base_dir, str(self.song_path))
-        if loaded[0].native_score is not None:
-            facts_of(*loaded)  # Validate derived State before any file/history publication.
+        # Validate derived State before any file/history publication.
+        facts = facts_of(*loaded) if loaded[0].native_score is not None else None
         if guard is not None:
             guard(new, loaded, meta)
         changed = {k: copy.deepcopy(self.meta.get(k)) for k in self.META_KEYS if self.meta.get(k) != meta.get(k)}
@@ -2707,7 +2710,7 @@ class State(RenderQueueMixin):
         self.history, self.future = self._write_step(new, meta, history, [])
         self.meta = meta
         self.want = meta.get("selected_candidate")
-        self.reload(archive=False, loaded=loaded)
+        self.reload(archive=False, loaded=loaded, facts=facts)
 
     META_KEYS = ("candidates", "muted", "solo", "mix", "orders", "loop", "phrase", "selected_candidate")  # the tryout settings a song write may change
     UNDO_LIMIT = 200     # undo steps kept (the oldest go first)
@@ -4026,13 +4029,12 @@ class State(RenderQueueMixin):
             if meta:
                 target.update(copy.deepcopy(meta))
             loaded = load_for_state(step['text'], self.base_dir, str(self.song_path))
-            if loaded[0].native_score is not None:
-                facts_of(*loaded)
+            facts = facts_of(*loaded) if loaded[0].native_score is not None else None
             history, future = (dst + [back], src[:-1]) if redo else (src[:-1], dst + [back])
             self.history, self.future = self._write_step(step['text'], target, history, future)
             self.meta = target
             self.want = target.get("selected_candidate")
-            self.reload(archive=False, loaded=loaded)
+            self.reload(archive=False, loaded=loaded, facts=facts)
 
     # ---- sample editor
 
