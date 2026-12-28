@@ -2,7 +2,7 @@
 
 What changed in each VultureTracker release (the GitHub release notes, without their download and checksum parts). Newest first.
 
-## Unreleased
+## 1.13.0 (2026-12-28)
 
 - F1 shows the user guide in the app, at the part on the tab you are on; a list goes to the other parts. The guide has a
   heading for each tab now, and the download holds it together with the documents it refers to (song format, sample
