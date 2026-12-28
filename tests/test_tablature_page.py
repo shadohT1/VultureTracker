@@ -571,7 +571,7 @@ class TestTablaturePage(TablaturePageBase, unittest.TestCase):
             page.wait_for_selector('.vt-tab-score[data-bars="32"]')
             self.capture_engraving(page)
             page.select_option('[data-ui=track]', 'guitar')
-            page.wait_for_function('tabRenderApi.boundsLookup?.isFinished')
+            page.wait_for_function('window.tabRenderApi?.boundsLookup?.isFinished')
             self.assertGreater(page.evaluate('tabRenderApi.boundsLookup.staffSystems.length'), 1)
             count = page.evaluate('tabRenderCount')
             page.check('[data-ui=follow]')

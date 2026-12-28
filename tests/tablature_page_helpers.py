@@ -2502,8 +2502,13 @@ class TablaturePageBase:
         self.assertIn('unmetered display groups', page.inner_text('.vt-tab-meter'))
 
     def settled(self, page, condition):
-        try:  # the editor writes an edit's result over "Saving…" only after the refreshed score is on the page
+        # The editor writes an edit's result over "Saving…" only after the refreshed score is on the page. After an undo the
+        # queue is empty before the page asks for the score (its key is the old one), and a slow drawing waits for the bar
+        # (busyNow: no limit).
+        try:
             page.wait_for_function("!EDQ.n && !SCORE.fetching && document.querySelector('.vt-tab-status')?.textContent!=='Saving…'"
+                                   " && [...OPEN].every(r => r.limit) && (!SCORE.key || !$('t-tab').classList.contains('on') ||"
+                                   " SCORE.key === S.song.path + '|' + S.version.hash + '|' + CUR.o)"
                                    " && (" + condition + ")", timeout=10000)
         except page_fixture.PlaywrightError as error:
             diagnostic = page.evaluate("""() => ({
@@ -2555,7 +2560,9 @@ class TablaturePageBase:
         }""", dict(bar=bar, beat=beat, string=string, voice=voice, track_index=track_index))
 
     def capture_engraving(self, page):
+        """Every score drawn from now on in window.tabRendered. The next choice of a track draws, even of the track shown."""
         page.evaluate("""() => {
+            if (typeof SCORE !== 'undefined' && SCORE.view) SCORE.view.pattern_names = [...SCORE.view.pattern_names, 'drawn afresh'];
             const render = alphaTab.AlphaTabApi.prototype.renderScore;
             alphaTab.AlphaTabApi.prototype.renderScore = function(score, ...args) {
                 window.tabRendered = score;

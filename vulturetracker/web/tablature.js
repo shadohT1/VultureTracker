@@ -1562,7 +1562,7 @@
     registerLyricsEngraving();
     registerCompactEngraving();
     let view = null, clock = null, playbackClockPlan = null, playbackClock = null, track = '', voice = 0, at = [0, 1], string = 1, chosen = null;
-    let written = {value: 4, dots: 0, tuplet: [1, 1]}, pending = '', busy = false, destroyed = false, drawFrom = 0, drawMs = 0;
+    let written = {value: 4, dots: 0, tuplet: [1, 1]}, pending = '', busy = false, destroyed = false, drawFrom = 0, drawMs = 0, drawn = 1, meterText = '';
     let freeRequested = false;
     let lastDigit = null, fretChain = Promise.resolve(), saving = Promise.resolve();
     let fretJob = null, fretContext = '', fretEpoch = 0;
@@ -1903,7 +1903,7 @@
     function saveViewPreferences() {
       showViewPreferences();
       try { localStorage.setItem('vt.scoreView', JSON.stringify(viewPrefs)); } catch (_) {}
-      engrave();
+      engrave(true);
     }
     showViewPreferences();
     listen(presentation, 'change', e => {
@@ -2971,17 +2971,17 @@
     }
     function selectTrack(id, accepted = false) {
       if (rawPreview()) { const ch = Number(id); if (!Number.isInteger(ch) || ch < -2 || ch >= view.channels.length) return;
-        previewChannel = ch; rawSelected = null; controls(); drawRaw(); engrave(); return; }
+        previewChannel = ch; rawSelected = null; controls(); drawRaw(); engrave(true); return; }
       if (!view?.score?.tracks[id] || busy && !accepted) return;
       const position = {order: view.order, at}, measure = navigationMeasures().find(m => comparePosition(m.from, position) <= 0 && comparePosition(position, m.to) < 0);
-      track = id; ui('track').value = track; renderKey = '';
+      track = id; ui('track').value = track;
       const beat = beats().find(b => cmp(b.at, at) <= 0 && cmp(add(b.at, duration(b.written)), at) > 0);
       let target = beat?.at || at;
       // A cross-pattern measure can begin inside a sustained native beat.
       // Keep the caret in that measure instead of jumping back to its origin.
       if (measure?.from.order === view.order && cmp(target, measure.from.at) < 0) target = measure.from.at;
       const playing = chooseContext(target);
-      engrave();
+      engrave(true);
       if (!playing) revealEditCaret();
     }
     function navigateTrack(command) {
@@ -3965,16 +3965,24 @@
       selectedBeats.clear(); selectedNotes.clear(); rangeSelection = []; selectionAnchor = null;
       string = Math.min(string, spec().tuning.length);
     }
-    function engrave(ready = false) {
+    function showMeter() {
+      // TuxGuitar's measure errors for this track (gaps and voices that end early), counted here, listed on hover.
+      const errors = (view.measure_errors || []).filter(e => e.track === track), said = {gap: 'has a gap', short: 'ends early', long: 'is too long (overfull)'};
+      root.querySelector('.vt-tab-meter').title = errors.map(e => `Bar ${e.bar}, voice ${e.voice + 1}: ${e.errors.map(x => said[x]).join(' and ')}`).join('\n');
+      root.querySelector('.vt-tab-meter').textContent = `${spec()?.capo ? `Capo ${spec().capo} · ` : ''}${errors.length ? `${errors.length} measure error${errors.length > 1 ? 's' : ''} · ` : ''}${meterText}`;
+    }
+    // alphaTab draws on the page's own thread. Will it hold the page up? As long as the last time, or longer if it is to show more tracks.
+    const shown = () => rawPreview() ? previewChannel < 0 ? view.channels.length : 1 : viewPrefs.multitrack ? Object.keys(view.score.tracks).length : 1;
+    const slow = () => drawMs > 0 && drawMs * Math.max(1, shown() / drawn) > 500;
+    // last: the caller needs nothing drawn at once, so the host's bar can go on the screen before a slow drawing.
+    function engrave(last = false) {
       showViewPreferences();
       const preview = rawPreview();
       if ((!spec() && !preview) || !view?.pattern) { api?.destroy(); api = null; renderKey = ''; renderedBeats = []; tabHits = []; staffHits = []; scoreHost.replaceChildren(); root.querySelector('.vt-tab-meter').textContent = ''; return; }
-      const key = JSON.stringify([view.score, view.orders, view.rows, view.pattern_names, view.tempo, view.tempos, view.lyrics, track, viewPrefs,
-        preview ? [view.raw_positions, view.rows_per_beat, view.staff_groups, previewChannel] : null]); if (key === renderKey) return;
-      if (drawMs > 500 && host.drawing && !ready) {  // it holds the page up again: the host's bar goes on the screen first
-        renderKey = ''; renderedBeats = []; tabHits = []; staffHits = []; delete scoreHost.dataset.bars;
-        host.drawing().then(() => { if (!destroyed) engrave(true); }); return;
-      }
+      const key = JSON.stringify([view.score, view.orders, view.rows, view.pattern_names, view.tempo, view.tempos, view.lyrics,
+        viewPrefs.multitrack || track, viewPrefs, preview ? [view.raw_positions, view.rows_per_beat, view.staff_groups, previewChannel] : null]);
+      if (key === renderKey) { if (!preview) showMeter(); return; }
+      if (last && host.drawing && slow()) { host.drawing().then(() => { if (!destroyed) engrave(); }); return; }
       renderKey = key;
       if (!window.alphaTab) { scoreHost.textContent = 'Score renderer unavailable. Local alphaTab assets must be loaded.'; return; }
       try {
@@ -4007,7 +4015,7 @@
           });
           let layoutErrorText = '';
           api.postRenderFinished.on(() => {
-            drawMs = performance.now() - drawFrom;
+            drawMs = performance.now() - drawFrom; drawn = shown();
             const error = textLayoutError(api), surface = scoreHost.querySelector('.at-surface');
             if (surface) surface.hidden = !!error;
             if (error) { status(error); layoutErrorText = error; tabHits = []; staffHits = []; scoreCursor.hidden = editCaret.hidden = true; return; }
@@ -4028,11 +4036,9 @@
         delete scoreHost.dataset.previewNotes;
         const score = notationScore();
         const timeline = printTimeline(view), ranges = timeline.ranges;
-        // TuxGuitar's measure errors for this track (gaps and voices that end early), counted here, listed on hover.
-        const errors = (view.measure_errors || []).filter(e => e.track === track), said = {gap: 'has a gap', short: 'ends early', long: 'is too long (overfull)'};
-        root.querySelector('.vt-tab-meter').title = errors.map(e => `Bar ${e.bar}, voice ${e.voice + 1}: ${e.errors.map(x => said[x]).join(' and ')}`).join('\n');
-        root.querySelector('.vt-tab-meter').textContent = `${spec()?.capo ? `Capo ${spec().capo} · ` : ''}${errors.length ? `${errors.length} measure error${errors.length > 1 ? 's' : ''} · ` : ''}Full written score · ${view.orders.length} order occurrences · ${ranges.filter(r => r.authored).length} authored measures · ${ranges.length} displayed bars` +
+        meterText = `Full written score · ${view.orders.length} order occurrences · ${ranges.filter(r => r.authored).length} authored measures · ${ranges.length} displayed bars` +
           (ranges.some(r => !r.authored) ? ' · unmetered display groups are not authored measures' : '');
+        showMeter();
         refs = new Map(); beatRefs = new Map(); renderedBeats = []; tabHits = []; staffHits = []; scoreCursor.hidden = true; editCaret.hidden = true;
         const reference = (id, original, v, note, start) => {
           const oid = original?.sourceOccurrence || [...timeline.offsets].filter(([, offset]) => cmp(offset, start) <= 0).at(-1)?.[0];
@@ -4207,7 +4213,7 @@
             (!s.track || s.track === selected.track) && (s.voice == null || s.voice === selected.voice)) {
           track = selected.track; voice = selected.voice; ui('track').value = track; ui('voice').value = voice;
           if (!rangeSelection.length) { navigationEcho = null; choose(selected.at, selected.string, false, false); }
-          engrave(); return;
+          engrave(true); return;
         }
         navigationEcho = null;
       }
@@ -4233,7 +4239,7 @@
       if (b) { track = b.track; voice = b.voice; }
       const p = b?.at || s.at || (s.row != null ? (Array.isArray(s.row) ? rat(s.row[0] * rowStep()[0], s.row[1] * rowStep()[1]) : rat(s.row * rowStep()[0], rowStep()[1])) : at);
       const ns = s.string || link?.string || b?.notes.find(n => n.id === s.note)?.string || (ch != null ? spec()?.channels.indexOf(ch) + 1 : string) || string;
-      ui('track').value = track; ui('voice').value = voice; choose(p, ns, s.chord, false); engrave();
+      ui('track').value = track; ui('voice').value = voice; choose(p, ns, s.chord, false); engrave(true);
     }
     function markPlayhead() {
       const preview = rawPreview(), playedOrder = playhead?.order ?? playhead?.o;
@@ -4360,7 +4366,7 @@
     const canFollowPlayback = () => following() && host.followAllowed?.() !== false && !busy && !root.querySelector('form:not([hidden])') &&
       !document.activeElement?.matches('input:not([type=checkbox]),select,textarea,[contenteditable=true]');
     function destroy() { destroyed = true; abort.abort(); api?.destroy(); root.replaceChildren(); root.classList.remove('vt-tab'); }
-    return {update, setSelection, setPlayhead, pauseFollow, enterPitch, enterMatrix, selectTrack, get track() { return track; }, destroy};
+    return {update, setSelection, setPlayhead, pauseFollow, enterPitch, enterMatrix, selectTrack, get track() { return track; }, slow, destroy};
   }
   function trackerTimeline(view, previewChannel = -1) {
     const ranges = [], perBeat = view.rows_per_beat || 4;

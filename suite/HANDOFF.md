@@ -141,12 +141,12 @@ DLL was not, since nothing calls it there; EFFECTS… and the Menu key list the 
 (`octave_powers` and `band_overlaps` in `dsp.py`), per channel with `by_channel`, which renders each channel alone (12 s
 for Vantage's three minutes, all in one); a bar for every wait over half a second (in `gui.html` the `fetch` wrapper and
 `busyTick`, in `server.py` `working`, `progress` and `/api/busy`, which never waits for the song's lock; alphaTab draws on
-the page's own thread, so `engrave` in `tablature.js` lets `busyNow` put the bar up before a long drawing; only a new
-window width in the Page layout has none, 0.8 s for 8 tracks and 190 bars); the parts of a score far from the screen are
-not laid out (`content-visibility` in `tablature.css`); and Dettato's licence files, which the 1.12.0 source lacks. An edit
-of a TAB song of 4 tracks and 100 bars still takes 9 s on the server, over half of it for parsing five times what are only
-the text before and after (`api.from_yaml` four times, `load_song_text` once, 1.1 s each; a copy of the parsed song takes
-0.05 s).
+the page's own thread, so `scoreRefresh`, and `engrave(true)` in `tablature.js`, let `busyNow` put the bar up before a long
+drawing; only a new window width in the Page layout has none, 0.8 s for 8 tracks and 190 bars); another track of a score
+that shows them all is not drawn again; the parts of a score far from the screen are not laid out (`content-visibility` in
+`tablature.css`); and Dettato's licence files, which the 1.12.0 source lacks. An edit of a TAB song of 4 tracks and 100 bars
+still takes 9 s on the server, over half of it for parsing five times what are only the text before and after
+(`api.from_yaml` four times, `load_song_text` once, 1.1 s each; a copy of the parsed song takes 0.05 s).
 
 **After a change to the page:** `python tools/window_check.py` opens the app's own window hidden and muted, in about five
 seconds, and checks F1 on every tab, or runs the steps it is given (`--help`). The browser tests do not use that window.

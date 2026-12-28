@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 import wave
 from contextlib import contextmanager
@@ -231,7 +232,7 @@ class TestTablatureEngravingPage(TablaturePageBase, unittest.TestCase):
             while state.history:
                 old = len(state.history)
                 page.click('[data-action=undo]')
-                page.wait_for_function('!EDQ.n && !SCORE.fetching')
+                self.settled(page, 'true')
                 self.assertLess(len(state.history), old)
             self.assertEqual((folder / 'song.yaml').read_bytes(), before)
             page.select_option('[data-ui=voice]', index=1)
@@ -1856,31 +1857,62 @@ class TestTablatureEngravingPage(TablaturePageBase, unittest.TestCase):
             self.assertEqual(errors, [])
 
     def test_a_slow_drawing_has_the_bar_on_the_screen_first(self):
-        """alphaTab draws on the page's own thread: if that took over half a second the last time, the app's bar is up before the
-        next drawing begins and goes after it. Of changes made meanwhile only the last is drawn, also one back to what was there."""
-        scale = """v => {const s = document.querySelector('[data-ui=view-scale]'); s.value = v;
-            s.dispatchEvent(new Event('change', {bubbles: true}))}"""
-        with self.muted_page(SONG) as (page, state, folder):
-            page.evaluate("tab('tab')")
-            page.wait_for_selector('.vt-tab-score[data-bars] svg')
+        """alphaTab draws on the page's own thread. Where that may take long, the app's bar is up before a drawing begins, and it
+        is the kind that moves by itself: the page could not move the other one meanwhile. Another track of a score that shows
+        them all is not drawn again."""
+        song = PRINT_SONG.replace('module: {title: Full song print, tempo: 125, speed: 2, ', 'module:\n  tempo: 125\n  speed: 2\n  ')
+        song = song.replace('Bass low}]}', 'Bass low}]').replace('capo: 0, instrument: 1, clef: bass', 'capo: 2, instrument: 1, clef: bass')
+        for note, pitch in (('a', 40), ('r', 40), ('b', 43)):
+            song = song.replace(f'bass-note-{note}, pitch: {pitch}', f'bass-note-{note}, pitch: {pitch + 2}')
+        go, view = threading.Event(), gui.State.score_view
+        self.addCleanup(go.set)
+        up, gone = "$('busy').matches(':popover-open')", "!$('busy').matches(':popover-open') && !BUSY.es"
+
+        def scale(*values):
+            return f"""for (const v of {list(values)}) {{const s = document.querySelector('[data-ui=view-scale]'); s.value = v;
+                s.dispatchEvent(new Event('change', {{bubbles: true}}))}}"""
+
+        def drawn(n, change):
+            page.wait_for_function(gone, timeout=5000)
+            page.evaluate(f"() => {{ {change} }}")
+            page.wait_for_function(f"DRAWN.length === {n}", timeout=5000)
+        with self.muted_page(song) as (page, state, folder), \
+                mock.patch.object(gui.State, 'score_view', lambda st: go.wait(20) and view(st)):
+            page.evaluate("() => { tab('tab') }")
+            page.wait_for_function(f"SCORE.editor && {up}", timeout=15000)  # reading it takes long
             page.evaluate("""() => {
                 window.DRAWN = []; window.SLOW = 600;
-                const draw = alphaTab.AlphaTabApi.prototype.renderScore;
+                const draw = alphaTab.AlphaTabApi.prototype.renderScore, bar = $('busy');
                 alphaTab.AlphaTabApi.prototype.renderScore = function (...args) {
-                    DRAWN.push([$('busy').matches(':popover-open') ? $('busy-what').textContent : '', document.querySelector('.vt-tab-score').dataset.scale]);
+                    DRAWN.push(bar.matches(':popover-open') && [$('busy-what').textContent, bar.querySelector('progress').position]);
                     if (!this.slowed) this.slowed = this.renderStarted.on(() => {const t = performance.now(); while (performance.now() - t < SLOW);}) || true;
                     return draw.apply(this, args);
                 }}""")
-            page.evaluate(scale, '90')
-            page.wait_for_selector('.vt-tab-score[data-bars][data-scale="90"]')
-            page.evaluate("SLOW = 0; DRAWN = []")
-            page.evaluate(f"for (const v of ['75', '90']) ({scale})(v)")
-            self.assertEqual(page.evaluate("DRAWN"), [], 'the bar comes first')
-            page.wait_for_selector('.vt-tab-score[data-bars][data-scale="90"]')
-            self.assertEqual(page.evaluate("DRAWN"), [['drawing the score', '90']])
-            page.wait_for_function("!$('busy').matches(':popover-open') && !BUSY.es", timeout=5000)
-            page.evaluate(scale, '100')
-            self.assertEqual(page.evaluate("DRAWN[1]"), ['', '100'], 'a quick drawing needs none')
+            go.set()
+            page.wait_for_selector('.vt-tab-score[data-bars] svg')
+            drawn(2, scale('100', '75'))
+            drawn(3, scale('90') + "; busyJob({what: 'the next request', since: 1, seconds: 0}); busyDraw()")  # the server's news meanwhile
+            drawn(4, "songEdit([{op: 'module', key: 'tempo', value: 130}])")
+            drawn(5, "const s = document.querySelector('[data-ui=track]'); s.value = 'bass'; s.dispatchEvent(new Event('change'))")
+            self.assertEqual(page.get_attribute('.vt-tab-score', 'data-tracks'), 'bass')
+            page.evaluate("SLOW = 260")
+            drawn(6, "setCursor(0, 0, 0)")  # a move in the Pattern tab, to the other track
+            self.assertEqual(page.get_attribute('.vt-tab-score', 'data-tracks'), 'lead')
+            drawn(7, scale('75'))
+            page.evaluate("SLOW = 600")
+            drawn(8, "document.querySelector('[data-ui=view-multitrack]').click()")  # two tracks take twice as long as the one
+            self.assertEqual(page.get_attribute('.vt-tab-score', 'data-tracks'), 'lead,bass')
+            bar = ['drawing the score', -1]
+            self.assertEqual(page.evaluate("DRAWN"), [bar] * 6 + [False, bar], 'none where the one before was quick')
+            page.wait_for_function(gone, timeout=5000)
+            page.evaluate(scale('90', '75'))  # back before its turn came: nothing to draw
+            page.wait_for_function(up, timeout=5000)
+            page.wait_for_function(gone, timeout=5000)
+            for name, capo in (('lead', ''), ('bass', 'Capo 2 · ')):
+                page.select_option('[data-ui=track]', name)
+                self.assertTrue(page.inner_text('.vt-tab-meter').startswith(capo + 'Full written score'))
+                self.assertEqual(page.get_attribute('.vt-tab-edit-caret', 'data-track'), name)
+            self.assertEqual(page.evaluate("DRAWN.length"), 8)
 
     def test_full_song_print_occurrences_ties_layout_and_no_writes(self):
         with self.page(PRINT_SONG) as (page, state, folder):

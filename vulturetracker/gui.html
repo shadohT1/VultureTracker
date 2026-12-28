@@ -852,7 +852,7 @@ try{BUSY.took=JSON.parse(localStorage.took||'{}')}catch(e){}
   return f(u,{...o,headers:{...o.headers,'X-VT-Token':TOKEN}}).finally(()=>OPEN.delete(r))}}
 function busyTook(){const k=BUSY.job?.key;if(!k)return;const m=BUSY.took;delete m[k];m[k]=Math.round(performance.now()-BUSY.t0)/1000;
   const old=Object.keys(m);if(old.length>200)delete m[old[0]];try{localStorage.took=JSON.stringify(m)}catch(e){}}
-function busyJob(j){if(!j.since)return;  // {}: the result is on its way
+function busyJob(j){if(!j.since||OPEN.has(BUSY.job?.own))return;  // {}: the result is on its way; own: the page is about to do its part
   if(j.since!==BUSY.job?.since){busyTook();BUSY.t0=performance.now()-j.seconds*1000}BUSY.job=j}
 function busyDraw(){const j=BUSY.job,strip=$('busy'),load=$('song-loading'),on=!!BUSY.es&&j?.what!==null,box=on?load.open?load:strip:null;
   const show=box===strip&&(!!j||BUSY.asked&&performance.now()-BUSY.t0>900);if(show!==strip.matches(':popover-open'))strip.togglePopover(show);
@@ -860,7 +860,7 @@ function busyDraw(){const j=BUSY.job,strip=$('busy'),load=$('song-loading'),on=!
     if(el!==box){bar.removeAttribute('value');t.textContent='';continue}
     const s=(performance.now()-BUSY.t0)/1000,usual=BUSY.took[j?.key];
     if(j?.total)bar.value=j.done/j.total;else if(usual)bar.value=Math.min(.95,s/usual);else bar.removeAttribute('value');
-    t.textContent=j?.total?`${j.done} of ${j.total} · ${Math.floor(s)} s`:usual>=1?`${Math.floor(s)} of about ${Math.round(usual)} s`:Math.floor(s)+' s'}
+    t.textContent=j?.total?`${j.done} of ${j.total} · ${Math.floor(s)} s`:usual>=1?`${Math.floor(s)} of about ${Math.round(usual)} s`:s<1?'':Math.floor(s)+' s'}
   const what=j?.what||'working';if($('busy-what').textContent!==what)$('busy-what').textContent=what}
 // Ticks and not the clock: while the page itself is held up, as by drawing a long score, answers wait and the bar stays.
 function busyTick(){const late=[...OPEN].filter(r=>++r.ticks*100>r.limit);
@@ -870,8 +870,9 @@ function busyTick(){const late=[...OPEN].filter(r=>++r.ticks*100>r.limit);
   else if(BUSY.es&&BUSY.idle>3){BUSY.es.close();BUSY.es=null;busyTook();busyDraw()}
   if(BUSY.es)busyDraw()}
 setInterval(busyTick,100);
-// The page's own work is about to hold it up, without a request: the bar goes on the screen first, then the promise lets that work begin.
-function busyNow(what){const r={t:performance.now(),ticks:0,limit:0};OPEN.add(r);busyTick();busyJob({what,key:`${what} ${S.song?.path}`,since:r.t,seconds:0});busyDraw();
+// The page's own work is about to hold it up, without a request: the bar goes on the screen first, then the promise lets that
+// work begin. No key, so no usual time: a bar that fills up is moved by this script and would stand still, the other goes on.
+function busyNow(what){const r={t:performance.now(),ticks:0,limit:0};OPEN.add(r);busyTick();busyJob({what,since:r.t,seconds:0,own:r});busyDraw();
   return new Promise(go=>setTimeout(()=>{OPEN.delete(r);go()},50))}
 let S=null,sel=null,solo=false,filter='all',sort='added',diffId=null,focus=null,PAT={key:null,rows:null,order:-1,active:[],row:-2};
 let hexRows=false;try{hexRows=localStorage.hexrows==='1'}catch(e){}
@@ -1903,7 +1904,8 @@ function scoreRefresh(){if(SCORE.pending)return SCORE.pending.then(()=>scoreRefr
           const ins=n.instrument!=null?n.instrument-1:Math.max(0,insNum()-1),key=p.notes?'tab-'+token+'-'+i:'tab';
           keys.push(key);await lvNoteOn(key,ins,n.pitch,n.velocity==null?1:n.velocity/127)}));
           setTimeout(()=>keys.forEach(key=>lvNoteOff(key)),p.notes?500:180)}})})();await SCORE.loading}
-    const view=await (SCORE.key?.startsWith(prefix)?Promise.resolve({...SCORE.view}):fetch('/api/score').then(r=>r.json()));if(view.error)throw new Error(view.error);
+    const known=SCORE.key?.startsWith(prefix),view=await (known?Promise.resolve({...SCORE.view}):fetch('/api/score').then(r=>r.json()));if(view.error)throw new Error(view.error);
+    if(!known&&(SCORE.editor.slow()||$('busy').matches(':popover-open')))await busyNow('drawing the score');
     if(key!==S.song.path+'|'+S.version.hash+'|'+CUR.o)return;
     view.song=S.song.path;view.order=order;view.pattern=view.orders[order];SCORE.view=view;SCORE.key=key;$('tab-editor').style.visibility='';SCORE.editor.update(view);partSoundsRender();
     if(order===CUR.o){
