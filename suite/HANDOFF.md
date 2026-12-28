@@ -7,13 +7,14 @@ On `main` since [PR #6](https://github.com/shadohT1/VultureTracker/pull/6). **To
 conflicts with `main`; keep it for its step-by-step history. No neural weights, no PyTorch/model build dependencies.
 `retune.c` is a C port of Dettato's `grouper/retune.py` (Apache-2.0; licence and notice in `mp3tomidi/vendor/dettato/`).
 Source in `mp3tomidi/`; timbre-free symbolic
-benchmark & diff tools in `tools/symbolic_diff.py` and `tools/mp3tomidi_bench.py`. (The Dettato + Enhanced
-+ Hybrid branch remains separate on `cosmopolitan-mp3tomidi-enhanced`, with Checkpoint 3 hybrid backup in
-ignored `scratch/mp3tomidi-listen/cp3-enhanced-backup/`.)
+benchmark & diff tools in `tools/symbolic_diff.py` and `tools/mp3tomidi_bench.py`. (The version with
+Dettato's models stays separate on `cosmopolitan-mp3tomidi-enhanced`. Since 2026-12-27 that branch also holds the hybrid
+mode, which was only in ignored `scratch/mp3tomidi-listen/cp3-enhanced-backup/`.)
 
-**Working candidate:** `build/mp3tomidi-independent` (`1.10 MB` / `1,152,181` bytes single offline
+**Working candidate:** `build/mp3tomidi-independent` (`1.10 MB` / `1,155,930` bytes, sha256 `49e50e81b7906a16`, single offline
 Cosmopolitan APE, zero warnings under `cosmocc -O2 -std=c11 -Wall -Wextra -pthread`, Windows == Linux WSL
-byte-identical). Runs with zero external files or runtime dependencies:
+byte-identical). On 2026-12-27 the build command below made exactly this file from `main`.
+Runs with zero external files or runtime dependencies:
 `./mp3tomidi-independent INPUT.{mp3|wav} -o OUTPUT.mid [--no-cc74]` decodes MP3 (`vendor/dr_mp3.h`,
 float32) or native RIFF/WAVE (8/16/24/32-bit PCM & 32/64-bit IEEE float, auto-detected from header), resamples to 16 kHz (`resample.c`, Kaiser-windowed sinc), estimates/applies A440 retuning
 (`retune.c`), runs the pure-DSP transcriber (`independent.c`: native-rate dual-resolution `2048/1024`
@@ -81,7 +82,8 @@ Pass 1 and Dettato Enhanced reference; staged in `scratch/mp3tomidi-listen/symbo
     Enhanced `0.00`), High Riff **`0.901` / `0.905`** (up from `0.846`, vs Enhanced `0.794`), Drums F1
     **`0.969`** (beats Enhanced `0.928`: Snare **`0.80`**, Hats **`0.993`**). WIN == WSL
     **byte-identical** on both `.mp3` (`3,768` bytes, sha256 `e5810a73094c7fb5`) and native `.wav`
-    (`3,768` bytes, sha256 `8f464b04c7451fc2`; APE sha256 `59d907ec9d4e5494`).
+    (`3,768` bytes, sha256 `8f464b04c7451fc2`; APE sha256 `59d907ec9d4e5494`, and the current candidate gives
+    the same `.wav` result).
 - **Private 4:19 test recording — Bars 104–113 (`192.03–210.50 s`, `130 BPM`, vs acoustic CQT ridges):**
   - Independent (`7.30 s` full track, `129.998 BPM`): NotePitch F1 **`0.231`** (up from `0.177`, beats
     Enhanced `0.132` by `+0.099`), FramePitch F1 **`0.509`** (up from `0.482`, beats Enhanced `0.394` by
@@ -96,7 +98,7 @@ Pass 1 and Dettato Enhanced reference; staged in `scratch/mp3tomidi-listen/symbo
     up from `0.572`), Bass **`0.73`**, High **`0.29`** (up from `0.27`), full-track NotePitch **`0.177`**
     (up from `0.174`), and **`0` phantom drums** (`K=0 S=0 H=0`).
 
-**Resume here (Pass 3 verified; next candidate iteration — Pass 4 on `cosmopolitan-mp3tomidi-independent`):**
+**Resume here (Pass 3 verified; next candidate iteration — Pass 4, on a new branch from `main`):**
 Pass 3 lifted every target and beat neural Dettato Enhanced on overall FramePitch and Drums across all
 evaluated targets (`iron_relay_full`, `iron_relay_bars7_14`, `vantage_12_24`, and the private 4:19 track)
 while keeping `0` phantom drums on the drumless ambient cue and WIN == WSL byte-identical `.wav`/`.mp3`
