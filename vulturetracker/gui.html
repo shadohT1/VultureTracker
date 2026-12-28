@@ -64,7 +64,9 @@ table{border-collapse:collapse;width:100%;font-size:11px}th{text-align:left;font
 tr.on td{background:rgba(126,231,135,.05)}tr.on td.sans{color:var(--acc);font-weight:600}tr.on td:first-child{box-shadow:inset 2px 0 0 var(--acc),inset 0 -1px 0 #0a0c0d}
 .modal{position:fixed;inset:0;background:rgba(6,8,9,.8);display:none;align-items:center;justify-content:center;z-index:9}.modal.on{display:flex}.box{width:860px;max-height:90%;overflow:auto;background:var(--panel);box-shadow:inset 1px 1px 0 #2a3135;padding:14px}
 #score-print-dialog{width:94vw;height:94vh;max-width:1400px;max-height:94vh;padding:10px;border:1px solid var(--line);background:var(--panel);color:var(--fg)}
-#score-print-dialog::backdrop{background:rgba(6,8,9,.8)}
+#score-print-dialog::backdrop,#guide::backdrop{background:rgba(6,8,9,.8)}
+#guide{width:min(900px,94%);height:92%;padding:0;border:1px solid var(--line);background:var(--panel);color:var(--ink)}#guide[open]{display:flex;flex-direction:column}#guide header{display:flex;gap:10px;align-items:center;padding:8px 12px}
+#guide-text{flex:1;overflow:auto;padding:4px 24px 40vh;font-size:12.5px;line-height:1.6;outline:none}#guide-text .mh{font-size:15px;color:var(--acc)}#guide-text code,#guide-text pre{font-size:11.5px}
 #score-print-dialog header{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
 #score-print-frame{width:100%;height:calc(100% - 40px);border:0;background:white}
 .dl{font:10.5px/1.5 var(--mono);white-space:pre;padding:0 10px}.dl.add{color:var(--acc);background:#10201a}.dl.del{color:var(--red);background:#20120f}.dl.hd{color:var(--blue)}
@@ -78,9 +80,9 @@ textarea{width:100%;background:var(--panel2);color:var(--ink);border:0;font:11px
 body.agent-on #agent{display:flex}body.agent-on .main,body.agent-on .bottom{margin-right:380px}
 #ag-msgs{flex:1;min-height:0;overflow:auto;padding:10px 12px;display:flex;flex-direction:column;gap:9px;font-size:11.5px}
 .agm{display:grid;grid-template-columns:46px 1fr;gap:6px}.agm>b{font:700 9px/1.7 var(--mono);letter-spacing:.1em;color:var(--dim)}
-.agm.you>b{color:var(--amber)}.agm.agent>b{color:var(--acc)}.agm .tx{white-space:pre-wrap;color:var(--ink);line-height:1.5;min-width:0;overflow-wrap:anywhere}
-.agm.tool .tx{font:10px/1.5 var(--mono);color:var(--mid)}.agm .tx code,.agm .tx pre{font:10.5px var(--mono);background:#0b0e0f;padding:0 3px}.agm .tx pre{display:block;padding:6px 8px;margin:4px 0;overflow-x:auto;white-space:pre;overflow-wrap:normal}
-.agm .tx table{border-collapse:collapse;margin:4px 0;font-size:10.5px;white-space:normal}.agm .tx th,.agm .tx td{border:1px solid #2a3135;padding:2px 5px;text-align:left;vertical-align:top}.agm .tx .mh{color:#e6ecef}.agm .tx .mq{display:block;border-left:2px solid #2a3135;padding-left:7px;color:var(--mid)}.agm .tx hr{border:0;border-top:1px solid #2a3135;margin:6px 0}.agm.tool.err .tx,.agm.error .tx{color:var(--red)}.agm .cx{display:block;font:9.5px var(--mono);color:var(--dim);margin-top:2px}
+.agm.you>b{color:var(--amber)}.agm.agent>b{color:var(--acc)}.tx{white-space:pre-wrap;color:var(--ink);line-height:1.5;min-width:0;overflow-wrap:anywhere}
+.agm.tool .tx{font:10px/1.5 var(--mono);color:var(--mid)}.tx code,.tx pre{font:10.5px var(--mono);background:#0b0e0f;padding:0 3px}.tx pre{display:block;padding:6px 8px;margin:4px 0;overflow-x:auto;white-space:pre;overflow-wrap:normal}
+.tx table{border-collapse:collapse;margin:4px 0;font-size:10.5px;white-space:normal}.tx th,.tx td{border:1px solid #2a3135;padding:2px 5px;text-align:left;vertical-align:top}.tx .mh{color:#e6ecef}.tx .mq{display:block;border-left:2px solid #2a3135;padding-left:7px;color:var(--mid)}.tx hr{border:0;border-top:1px solid #2a3135;margin:6px 0}.agm.tool.err .tx,.agm.error .tx{color:var(--red)}.agm .cx{display:block;font:9.5px var(--mono);color:var(--dim);margin-top:2px}
 .agchips{display:flex;gap:3px;flex-wrap:wrap;margin-bottom:6px}.agchips span{cursor:pointer;padding:3px 7px;font-size:10px;color:#c3cbcf;background:#0f1416;box-shadow:inset 1px 1px 0 #21272a}
 #ag-set label{display:block;margin:8px 0 2px;font-size:9.5px;letter-spacing:.1em;font-weight:700;color:var(--dim)}#ag-set input,#ag-set select{width:100%;padding:4px 6px;font:11px var(--mono)}
 #ag-find[hidden],#ag-model-pick[hidden],#collection-dialog [hidden]{display:none}
@@ -758,7 +760,7 @@ option.hascand{color:var(--acc);font-weight:700}
   <div style="display:flex;gap:10px;margin-top:12px;align-items:center"><span class="btn big" onclick="applySel()">WRITE SONG &amp; REBUILD <span class="kbd">⏎</span></span><span class="btn" onclick="toggle('diff',false)">CANCEL ESC</span></div>
 </div></div>
 <div class="modal" id="startmodal" style="background:#0a0c0d"><div class="box" style="width:640px">
-  <div style="display:flex;align-items:center;margin-bottom:18px"><div class="logo"><i></i><b>VULTURETRACKER</b></div><span class="meta" id="startver" style="margin-left:10px"></span><div style="flex:1"></div><select class="uiscale" style="font:10px var(--mono);padding:1px 3px" onchange="setScale(this.value)" title="UI SCALE: the whole app larger or smaller (kept in this browser; the app window has no Ctrl+wheel zoom)"><option value="90">UI 90 %</option><option value="100">UI 100 %</option><option value="110">UI 110 %</option><option value="125">UI 125 %</option><option value="150">UI 150 %</option><option value="175">UI 175 %</option><option value="200">UI 200 %</option></select><span class="btn" id="startclose" style="display:none" onclick="toggle('start',false)">CLOSE <span class="kbd">ESC</span></span></div>
+  <div style="display:flex;align-items:center;margin-bottom:18px"><div class="logo"><i></i><b>VULTURETRACKER</b></div><span class="meta" id="startver" style="margin-left:10px"></span><div style="flex:1"></div><select class="uiscale" style="font:10px var(--mono);padding:1px 3px" onchange="setScale(this.value)" title="UI SCALE: the whole app larger or smaller (kept in this browser; the app window has no Ctrl+wheel zoom)"><option value="90">UI 90 %</option><option value="100">UI 100 %</option><option value="110">UI 110 %</option><option value="125">UI 125 %</option><option value="150">UI 150 %</option><option value="175">UI 175 %</option><option value="200">UI 200 %</option></select><button type="button" class="btn" style="margin:0 6px" onclick="guide()" title="the user guide">GUIDE <span class="kbd">F1</span></button><span class="btn" id="startclose" style="display:none" onclick="toggle('start',false)">CLOSE <span class="kbd">ESC</span></span></div>
   <div style="font-size:15px;font-weight:600;color:var(--hi)">Open a song</div>
   <div style="margin-top:4px;font-size:11.5px;color:var(--mid)">A song is a YAML file; the tryout screen renders candidate samples inside it.</div>
   <div style="margin-top:16px;display:flex;gap:6px"><input id="openpath" placeholder="path to song.yaml" style="flex:1;padding:7px 9px;font:11px var(--mono)" onkeydown="if(event.key==='Enter')openSong(this.value)"><span class="btn" onclick="openSong($('openpath').value)">OPEN</span><span class="btn big" onclick="browse()">BROWSE…</span></div>
@@ -813,8 +815,12 @@ option.hascand{color:var(--acc);font-weight:700}
   <div class="row"><button id="collection-convert" onclick="collectionConvert()">Convert selected</button><button id="collection-cancel" onclick="collectionRequest({action:'cancel'}).then(collectionResult)">Cancel batch</button><button id="collection-close" onclick="$('collection-dialog').close()">Close</button></div>
   <p id="collection-status" role="status"></p><div id="collection-results"></div>
 </dialog>
+<dialog id="guide" aria-label="User guide">
+  <header><b class="k" style="color:var(--acc)">GUIDE</b><select id="guide-parts" aria-label="Go to a part of the guide" onchange="guideAt(this.value);this.value=''"></select><span style="flex:1"></span><button type="button" class="btn" onclick="guide()">CLOSE <span class="kbd">ESC</span></button></header>
+  <div class="tx" id="guide-text" tabindex="0"></div>
+</dialog>
 <div class="modal" id="keysmodal" onclick="toggle('keys',false)"><div class="box" style="width:520px">
-  <div class="k" style="color:var(--acc);margin-bottom:10px">KEYBOARD</div>
+  <div style="display:flex;align-items:center;margin-bottom:10px"><span class="k" style="color:var(--acc);flex:1">KEYBOARD</span><button type="button" class="btn" onclick="guide()" title="the user guide, at the part on this tab">GUIDE <span class="kbd">F1</span></button></div>
   <div class="row"><span>1–9, 0</span><span>pick candidate 1–10</span></div><div class="row"><span>↑ ↓</span><span>previous / next candidate</span></div>
   <div class="row"><span>space</span><span>play / pause the loop</span></div><div class="row"><span>progress bar</span><span>click or drag to seek</span></div><div class="row"><span>SPEED</span><span>playback at 100 to 20 % (type… 10 to 200 %), the pitch kept</span></div><div class="row"><span>solo / mute while playing</span><span>the new render starts a second before the click</span></div><div class="row"><span>M / S</span><span>in mix / the sample alone (its WAV, not in the song)</span></div><div class="row"><span>SOLO IN SONG</span><span>mute every channel that never plays this slot</span></div><div class="row"><span>MATCH LEVEL</span><span>each candidate as loud as the current sample (playback only; alone, 12 dB down)</span></div><div class="row"><span>N</span><span>drop a note at the playhead</span></div><div class="row"><span>a fader's number</span><span>click to type it · Enter applies · Esc cancels</span></div><div class="row"><span>loop strip</span><span>drag above the progress bar to loop a span; click to clear</span></div><div class="row"><span>F5, F6, F7, F8, Esc</span><span>live (OpenMPT's keys): play / pause, the song from its start, the pattern looped from its start, pause, stop · Ctrl+F6 the song from the cursor, Ctrl+F7 the pattern from the cursor</span></div><div class="row"><span>Pattern tab: arrows, Page Up/Down</span><span>move the cursor (a click sets it, a double-click plays from there)</span></div><div class="row"><span>Pattern tab: Z–M, Q–U</span><span>preview the instrument, two octaves from OCT</span></div><div class="row"><span>Pattern tab: Ctrl+Space</span><span>edit mode: notes (1 off, ` fade, \ cut), digits, letters; Del or . clears, Insert / Backspace shift the channel</span></div><div class="row"><span>Pattern tab: Ctrl+Z, Ctrl+Y</span><span>undo, redo a pattern edit</span></div><div class="row"><span>Pattern tab: Enter, Space</span><span>copy the cursor's field, paste it (edit mode) and step on</span></div><div class="row"><span>Pattern tab: drag, Shift+arrows, Ctrl+5 / L</span><span>select (the pattern, the channel)</span></div><div class="row"><span>Pattern tab: Ctrl+C X V, Ctrl+Shift+V, Ctrl+Alt+V, Shift+V</span><span>copy, cut, paste, mix-paste, push-forward paste, flood (outside the note column) · Delete clears the selection</span></div><div class="row"><span>Pattern tab: Ctrl+Q / Ctrl+A (+Shift)</span><span>transpose a semitone (an octave) up / down · Ctrl+Up/Down the INS instrument · Ctrl+I set it on the selection · Ctrl+J / Ctrl+K interpolate volume / effect · Alt+E / Alt+D grow, shrink the selection</span></div><div class="row"><span>Pattern tab: Ctrl+F, F3</span><span>find and replace, find the next</span></div><div class="row"><span>SPECTRUM tab</span><span>the spectrogram of what plays; click or drag to seek · REFERENCE: REF or DELTA against another recording</span></div>
   <div class="row"><span>SONG</span><span>play the song itself (no candidate swapped, the faders applied)</span></div><div class="row"><span>X</span><span>reject the chosen candidate</span></div><div class="row"><span>U</span><span>use the chosen candidate for this slot (shows the diff first)</span></div>
@@ -1951,7 +1957,7 @@ async function materializePattern(){if(PAT.idx==null||EDQ.n)return;const j=await
 // (v+3)/4 to the volume column: 32 -> v04, 64 -> v17, 96 -> v37, 127 -> v64
 const velVol=vel=>Math.floor((Math.max(1,Math.min(256,Math.round(Math.floor(vel*vel*65536/16129)/256)))+3)/4);
 function midiNoteOn(n,vel){if(n>119)return;
-  if($('t-pattern').classList.contains('on')&&EDIT&&PAT.rows&&!document.querySelector('.modal.on')){if(CUR.o!==PAT.order){CUR.o=PAT.order;CUR.row=0}const vol=MIDI.vel?velVol(vel):null;KEYNOTE['m'+n]=n;if($('midi-chord').checked)captureMidiChord(n,vol);else enterNote(n,vol)}
+  if($('t-pattern').classList.contains('on')&&EDIT&&PAT.rows&&!document.querySelector('.modal.on,#guide[open]')){if(CUR.o!==PAT.order){CUR.o=PAT.order;CUR.row=0}const vol=MIDI.vel?velVol(vel):null;KEYNOTE['m'+n]=n;if($('midi-chord').checked)captureMidiChord(n,vol);else enterNote(n,vol)}
   const ins=$('t-ins').classList.contains('on')&&INS_SEL!=null?+INS_SEL-1:$('t-smp').classList.contains('on')&&W.data&&W.data.player?W.data.player[0]:null;
   lvNoteOn('m'+n,ins,n,MIDI.vel?vel/127:1)}
 function midiToggle(){MIDI.on=!MIDI.on;try{localStorage.midi=MIDI.on?'1':'0'}catch(e){}if(MIDI.on)midiStart();renderMidi()}
@@ -2326,7 +2332,7 @@ function md(s){const inl=t=>{const code=[];
     t=t.replace(/\x00/g,'\ufffd').replace(/(`+)(.+?)\1/g,(_,ticks,text)=>`\x00${code.push(`<code>${text}</code>`)-1}\x00`);
     return t.replace(/(\*\*\*|___)(.+?)\1/g,'<b><i>$2</i></b>').replace(/(\*\*|__)(.+?)\1/g,'<b>$2</b>')
       .replace(/(^|[^\w*])[*_](?=\S)([^*_\n]*?\S)[*_](?![\w*])/g,'$1<i>$2</i>')
-      .replace(/\[([^\]\n]+)\]\(([^)\s]+)\)/g,'$1 ($2)').replace(/\x00(\d+)\x00/g,(_,n)=>code[+n])},
+      .replace(/\[([^\]\n]+)\]\(([^)\s]+)\)/g,(_,t,u)=>t===u?t:`${t} (${u})`).replace(/\x00(\d+)\x00/g,(_,n)=>code[+n])},
   cells=l=>l.trim().replace(/^\||\|$/g,'').split('|').map(c=>inl(c.trim())),L=esc(s).split('\n'),out=[];
   for(let i=0;i<L.length;i++){const l=L[i];let m;
     if(/^\s*```/.test(l)){const b=[];while(++i<L.length&&!/^\s*```/.test(L[i]))b.push(L[i]);out.push(`<pre>${b.join('\n')}</pre>`)}
@@ -2338,6 +2344,23 @@ function md(s){const inl=t=>{const code=[];
     else if(m=l.match(/^&gt;\s?(.*)/))out.push(`<span class="mq">${inl(m[1])}</span>`);
     else out.push(inl(l))}
   return out.join('\n').replace(/\n?(<pre>|<table>|<hr>)/g,'$1').replace(/(<\/pre>|<\/table>|<hr>)\n?/g,'$1')}
+// F1 (OpenMPT's Help key): GUIDE.md in a window over whatever is open, at the shown tab's part: a heading, or the bold
+// start of a paragraph or list item (tests/test_docs.py looks for each)
+const GUIDE_AT={start:'GUI: choosing samples in context',tryout:'The TRYOUT tab',overview:'The SONG OVERVIEW tab',pattern:'The PATTERN tab',
+  tab:'Native TAB / SCORE (in development)',song:'The SONG tab',rack:'The RACK tab',ins:'The INSTRUMENTS tab',smp:'The SAMPLES tab',tuner:'The TUNER tab',
+  rec:'The RECORD tab',map:'The MAP tab and FIND SIMILAR',paint:'The PAINT tab',faust:'The FAUST tab',spectrum:'The SPECTRUM tab',export:'Export.',
+  phrases:'Compare phrases.',project:'Collect.',notes:'The NOTES tab'};
+async function guide(){const d=$('guide'),box=$('guide-text'),parts=$('guide-parts');if(d.open)return d.close();d.showModal();box.focus();
+  if(!parts.length){let t='';try{t=(await (await fetch('/api/guide')).json()).text}catch(e){}
+    if(!t){box.textContent='The guide is not in this copy. It is also at https://github.com/shadohT1/VultureTracker/blob/main/GUIDE.md';return}
+    // md() keeps line breaks and the file's lines are wrapped: outside code blocks join each paragraph's, break the long
+    // ones after a sentence and leave a line between list items
+    box.innerHTML=md(t.split(/(^```[^]*?^```$)/m).map((p,i)=>i%2?p:p.replace(/(\S)\n(?!$|[\n#|>]|\s*([-*+]|\d+\.)\s)\s*/g,'$1 ')
+      .replace(/(.{450,}?[^.\s]{3}\.) (?=[A-Z`*▶].{200})/g,'$1\n\n').replace(/(\S)\n(?=\s*([-*+]|\d+\.)\s)/g,'$1\n\n')).join(''));
+    const at=Object.values(GUIDE_AT);
+    parts.innerHTML='<option value="">go to…</option>'+[...box.querySelectorAll('b')].filter(b=>b.className==='mh'||at.includes(b.textContent)).map(b=>`<option>${esc(b.textContent)}</option>`).join('')}
+  guideAt(GUIDE_AT[S?.song&&!$('startmodal').classList.contains('on')?document.querySelector('.tab.on').dataset.t:'start'])}
+function guideAt(name){[...$('guide-text').querySelectorAll('b')].find(b=>b.textContent===name)?.scrollIntoView()}
 function agReceiveCue(c){const song=S?.song?.path;if(song!==AG.song){AG.song=song;AG.cue=c?.id||0;AG.applied=null;return}
   if(!c||c.id<=AG.cue)return;AG.cue=c.id;if(c.expires&&Date.now()/1000>c.expires)return;
   agCue(c,song).then(()=>{if(S?.song?.path===song&&AG.cue===c.id)AG.applied=c.id}).catch(e=>{LV.err=String(e);renderLiveBar()})}
@@ -2687,7 +2710,9 @@ async function replaceAll(){const sp=findSpec(),f=S.song.facts,song=$('f-scope')
 // Pattern tab keys (a capture listener, before the app's own), OpenMPT's defaults: F5-F8 and Esc the transport (every
 // tab), Ctrl+Space edit mode, Enter / Space cursor copy and paste, arrows / Tab / Page Up/Down / Home / End move the
 // cursor, Ctrl+Z / Ctrl+Y undo and redo; the piano keys preview (or, in edit mode, enter notes)
-document.addEventListener('keydown',e=>{if($('score-print-dialog').open)return;if(/^F[5-8]$/.test(e.key)&&S&&S.song&&S.song.facts){e.preventDefault();e.stopImmediatePropagation();if(document.querySelector('.modal.on'))return;
+document.addEventListener('keydown',e=>{if(e.key==='F1'&&!e.ctrlKey&&!e.altKey&&!e.shiftKey&&!e.metaKey){e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)guide();return}
+  if($('guide').open){e.stopImmediatePropagation();return}
+  if($('score-print-dialog').open)return;if(/^F[5-8]$/.test(e.key)&&S&&S.song&&S.song.facts){e.preventDefault();e.stopImmediatePropagation();if(document.querySelector('.modal.on'))return;
     // OpenMPT's transport keys (DefaultKeyBindings.h, Moddoc.cpp): F5 play/pause, F6 the song from its start (Ctrl: from the
     // cursor), F7 the pattern looped from its start (Ctrl: from the cursor), F8 pause; Esc (below) stops
     if(e.altKey||e.shiftKey||e.metaKey||e.ctrlKey&&e.key!=='F6'&&e.key!=='F7')return;  // OpenMPT binds no other modifier

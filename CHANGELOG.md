@@ -4,6 +4,11 @@ What changed in each VultureTracker release (the GitHub release notes, without t
 
 ## Unreleased
 
+- F1 shows the user guide in the app, at the part on the tab you are on; a list goes to the other parts. The guide has a
+  heading for each tab now, and the download holds it together with the documents it refers to (song format, sample
+  recipes, transcription). Until now it was only on GitHub.
+- Agents can read a pattern without its empty cells (`read_pattern` with `filled`): 3 to 7 times shorter on the demo songs,
+  up to 16 times on sparser ones. Tracker songs only.
 - Opening a song on a network share whose PC is off no longer freezes the app. Windows can look for the file for several
   seconds; the rest keeps running meanwhile, and Cancel or Esc in the "Opening…" window ends the wait.
 

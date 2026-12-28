@@ -63,6 +63,22 @@ class TestDocs(unittest.TestCase):
         self.assertGreater(len(agent.TOOLS), 50)
         self.assertEqual([n for n in sorted(agent.TOOLS) if f"`{n}`" not in text], [])
 
+    def test_every_tab_has_its_part_of_the_guide(self):
+        """F1 opens the guide at the shown tab's part (gui.html's GUIDE_AT): a heading or a bold start, there once."""
+        page, guide = read("vulturetracker/gui.html"), read("GUIDE.md")
+        at = dict(re.findall(r"(\w+):'([^']+)'", section(page, "const GUIDE_AT={", "}")))
+        self.assertEqual(sorted(at), sorted(["start", *re.findall(r'class="tab[^"]*" data-t="(\w+)"', page)]))
+        for name in at.values():
+            self.assertEqual(len(re.findall(rf"^#+ {re.escape(name)}$|\*\*{re.escape(name)}\*\*", guide, re.M)), 1, name)
+
+    def test_the_download_has_what_its_documents_link_to(self):
+        """build_exe.py's zip holds the guide, and whatever a document in it links to in the repository."""
+        files = re.findall(r'"([^"]+)"', section(read("tools/build_exe.py"), '"git", "ls-files", ', "]"))
+        self.assertIn("GUIDE.md", files)
+        for doc in (f for f in files if f.endswith(".md")):
+            links = {u.split("#")[0] for u in re.findall(r"\]\(([^)\s]+)\)", read(doc)) if "://" not in u} - {""}
+            self.assertEqual(links - set(files), set(), doc)
+
     def test_every_printed_effect_is_in_sampling(self):
         from vulturetracker import dsp
         table = section(read("SAMPLING.md"), "## Printed effects", "\n## ")

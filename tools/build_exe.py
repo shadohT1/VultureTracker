@@ -15,8 +15,9 @@ Not bundled: Surge XT, Dexed, OB-Xd and the sample packs; the app's RECIPE box d
 %LOCALAPPDATA%/VultureTracker/tools when a recipe needs them.
 ffmpeg (for the MP3/OGG/FLAC export) is copied beside the exe as dist/ffmpeg.exe from imageio-ffmpeg, not packed into it:
 a packed file is unpacked to %TEMP% on every launch. Ship both files; its build is GPL-3 (THIRD_PARTY.md).
-dist/vulturetracker-win64.zip is the one-download release: the exe, ffmpeg, LICENSE, THIRD_PARTY.md and the demos whose
-samples are all in git (demo/, demo2/, samples/ and samples/surge/); the app finds them beside the exe."""
+dist/vulturetracker-win64.zip is the one-download release: the exe, ffmpeg, LICENSE, THIRD_PARTY.md, the guide with the
+documents it links to, and the demos whose samples are all in git (demo/, demo2/, samples/ and samples/surge/); the app
+finds them beside the exe."""
 import argparse
 import importlib.util
 import re
@@ -67,6 +68,7 @@ cmd = [
     "--add-data", f"{ROOT / 'vulturetracker' / 'gui.html'}{sep}vulturetracker",
     "--add-data", f"{ROOT / 'vulturetracker' / 'icon.png'}{sep}vulturetracker",
     "--add-data", f"{ROOT / 'SONG_FORMAT.md'}{sep}vulturetracker",  # the Pattern tab's effect help reads its tables
+    "--add-data", f"{ROOT / 'GUIDE.md'}{sep}vulturetracker",  # F1 shows it
     "--add-data", f"{ROOT / 'vulturetracker' / 'web'}{sep}vulturetracker/web",  # the live engine (libopenmpt wasm, worklet)
     "--add-data", f"{ROOT / 'vulturetracker' / 'licenses'}{sep}vulturetracker/licenses",  # Python chord/sorting ports
     "--add-data", f"{ROOT / 'vulturetracker' / 'faust_examples'}{sep}vulturetracker/faust_examples",  # faust: name.dsp
@@ -104,7 +106,9 @@ if code == 0:
             sys.exit(msg + " (pass --allow-missing-ffmpeg to build anyway)")
         print(msg)
     import zipfile
-    files = subprocess.run(["git", "ls-files", "demo", "demo2", ":(glob)samples/*.*", "samples/surge", "LICENSE", "THIRD_PARTY.md"],
+    files = subprocess.run(["git", "ls-files", "demo", "demo2", ":(glob)samples/*.*", "samples/surge", "LICENSE", "THIRD_PARTY.md",
+                            "PROVENANCE.md", "tools/native-score-engine.patch",
+                            "GUIDE.md", "SONG_FORMAT.md", "SAMPLING.md", "TRANSCRIPTION.md"],
                            cwd=ROOT, capture_output=True, text=True, check=True).stdout.split()
     with zipfile.ZipFile(DIST / "vulturetracker-win64.zip", "w", zipfile.ZIP_DEFLATED) as z:
         for name in ("vulturetracker.exe", "ffmpeg.exe"):
@@ -123,5 +127,5 @@ if code == 0:
                      "licenses/TuxGuitar-notation-NOTICE.txt",
                      "licenses/TuxGuitar-LGPL-2.1.txt", "licenses/TuxGuitar-AUTHORS.txt"):
             z.write(ROOT / "vulturetracker" / name, f"VultureTracker/source/vulturetracker/{name}")
-    print(f"{DIST / 'vulturetracker-win64.zip'}: the exe, ffmpeg and {len(files)} demo, sample and licence files")
+    print(f"{DIST / 'vulturetracker-win64.zip'}: the exe, ffmpeg and {len(files)} documents, demo, sample and licence files")
 sys.exit(code)

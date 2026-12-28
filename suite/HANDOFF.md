@@ -131,8 +131,10 @@ What shipped in 1.12.0 (the full list is in [CHANGELOG.md](../CHANGELOG.md)):
 - The exe no longer holds `anthropic` and other packages that 1.11.0 packed by accident from the everyday Python. The
   AGENT panel's Anthropic API choice needs the source and `pip install anthropic`.
 
-**On `main` since then, not released:** opening a song on a PC that is off no longer freezes the app (`## Unreleased` in
-the changelog), and Dettato's licence files, which the 1.12.0 source lacks.
+**On `main` since then, not released** (`## Unreleased` in the changelog): opening a song on a PC that is off no longer
+freezes the app; F1 shows GUIDE.md at the shown tab's part (`GUIDE_AT` in `gui.html` names the headings, `test_docs` checks
+them), and the exe, the pip package and the zip hold it; `read_pattern` takes `filled`; and Dettato's licence files, which
+the 1.12.0 source lacks.
 
 **Building the next one:** `tools/exe_check.py` now fails on a package that `requirements-build.txt` does not pin, so build
 in a fresh environment (`python -m venv DIR`) with the three commands at the top of `tools/build_exe.py`.

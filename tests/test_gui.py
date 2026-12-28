@@ -2036,6 +2036,15 @@ class TestGui(unittest.TestCase):
         h = gui.effect_help()  # the song format's tables
         self.assertEqual((h["v"]["v"], h["e"]["O"][:13], h["s"]["S73"][:16]), ("set note volume (00–64)", "sample offset", "set this note's "))
         self.assertEqual(len(h["e"]), 26)
+        self.assertTrue(gui.document("GUIDE.md").startswith("# VultureTracker guide\n"))  # F1
+        self.assertEqual(gui.document("NOT-THERE.md"), "")  # the page says so
+        with tempfile.TemporaryDirectory() as d:  # an exe updated on its own, beside an older download's documents
+            packed = Path(d) / "packed"
+            packed.mkdir()
+            (Path(d) / "GUIDE.md").write_text("older")
+            (packed / "GUIDE.md").write_text("its own")
+            with mock.patch.multiple(gui, ROOT=Path(d), HTML=packed / "gui.html"):
+                self.assertEqual(gui.document("GUIDE.md"), "its own")
         song = SONG_INS.replace("patterns:\n", "patterns:\n  spare:\n    rows: 2\n    data: |\n      00: C-5 03 ... ... | ... .. ... ...\n")
         song = song.replace("  2: {file: b.wav, name: B tone}\n", "  2: {file: b.wav, name: B tone}\n  3: {file: cand.wav, name: C}\n")
         song = song.replace("patterns:\n  spare", "  3: {name: C, sample: 3}\npatterns:\n  spare")
@@ -2355,7 +2364,7 @@ class TestGui(unittest.TestCase):
                   "/api/autoloop/1", "/api/pattern/0", "/api/slices/1", "/api/wave/1", "/api/sounding/0", "/wav/KEY",
                   "/spec/KEY", "/api/meters/KEY", "/refspec/KEY", "/api/refdiff/KEY", "/raw/0", "/api/diff/0",
                   "/api/mixdiff", "/api/it", "/api/playback?sample_rate=48000", "/api/score", "/api/chord_library",
-                  "/score-print", "/api/transcription-status", "/api/transcription-preview/x/mix"]
+                  "/score-print", "/api/transcription-status", "/api/transcription-preview/x/mix", "/api/guide"]
 
     def test_no_get_route_writes(self):
         # S6: every GET route answered with the song open, a candidate rendered and a finished recording not yet kept:
@@ -2483,20 +2492,21 @@ class TestGui(unittest.TestCase):
 
 class TestPackage(unittest.TestCase):
     @unittest.skipUnless(importlib.util.find_spec("setuptools"), "building a package needs setuptools")
-    def test_a_built_package_has_the_effect_help(self):
-        """A pip-installed package has SONG_FORMAT.md beside gui.html, as the exe has: the Pattern tab's effect help
-        reads its tables (setup.py)."""
+    def test_a_built_package_has_the_documents_the_app_shows(self):
+        """A pip-installed package has SONG_FORMAT.md (the Pattern tab's effect help reads its tables) and GUIDE.md (F1)
+        beside gui.html, as the exe has (setup.py)."""
         root = Path(__file__).resolve().parent.parent
         with tempfile.TemporaryDirectory() as d:
             src = Path(d) / "src"
             shutil.copytree(root / "vulturetracker", src / "vulturetracker", ignore=shutil.ignore_patterns("__pycache__"))
-            for name in ("pyproject.toml", "setup.py", "MANIFEST.in", "SONG_FORMAT.md", "README.md", "LICENSE"):
+            for name in ("pyproject.toml", "setup.py", "MANIFEST.in", "SONG_FORMAT.md", "GUIDE.md", "README.md", "LICENSE"):
                 shutil.copy(root / name, src / name)
             subprocess.run([sys.executable, "-m", "pip", "wheel", str(src), "--no-deps", "--no-build-isolation", "-q",
                             "-w", d], check=True, capture_output=True)
             wheel = next(Path(d).glob("*.whl"))
             names = zipfile.ZipFile(wheel).namelist()
         self.assertIn("vulturetracker/SONG_FORMAT.md", names)
+        self.assertIn("vulturetracker/GUIDE.md", names)
         from vulturetracker import __version__
         self.assertTrue(wheel.name.startswith(f"vulturetracker-{__version__}-"), wheel.name)  # pyproject reads __init__'s
 

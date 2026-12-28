@@ -666,6 +666,96 @@ class TestPage(unittest.TestCase):
             self.assertEqual(len(dialogs), 1)
             self.assertIn("The network path was not found", dialogs[0])
 
+    GUIDE_TOP = """(()=>{const t=$('guide-text'),y=t.getBoundingClientRect().top;
+        return [...t.querySelectorAll('b')].find(b=>b.getBoundingClientRect().bottom>y+2).textContent})()"""
+
+    def f1(self, page, part):
+        """F1 with the focus wherever it is: the guide opens at that part. Returns once it is drawn."""
+        page.keyboard.press("F1")
+        page.wait_for_function("$('guide').open && $('guide-parts').length > 1", timeout=5000)
+        self.assertEqual(page.evaluate(self.GUIDE_TOP), part)
+
+    def esc(self, page):
+        page.keyboard.press("Escape")
+        page.wait_for_function("!$('guide').open", timeout=5000)
+
+    @page_fixture.skip_without_playwright
+    def test_f1_opens_the_guide_at_the_shown_tab(self):
+        """F1 shows GUIDE.md over whatever is open, at the shown tab's part. While it is open no key and no MIDI note
+        reaches the song: typed in the guide, or after a click beside it, when they go to the page behind."""
+        now = "JSON.stringify([sel, S.candidates.map(c => c.rejected), audio.paused, LV.playing, CUR, EDIT, solo, S.slot])"
+        keys = ["x", "ArrowDown", "Space", "m", "n", "z", "1", "Delete", "F5", "Control+z"]
+        with page_fixture.open_page(muted=True) as (page, st, d):
+            before = st.song_path.read_bytes()
+            page.evaluate("MIDI.on = true; $('midi-chord').checked = false; act('add', {globs: 'b.wav'}).then(() => pick(S.candidates[0].id))")
+            page.wait_for_function("S.candidates[0] && sel === S.candidates[0].id", timeout=10000)
+            for tab, part in (("tryout", "The TRYOUT tab"), ("pattern", "The PATTERN tab"), ("export", "Export.")):
+                page.evaluate("t => { tab(t); setEdit(t === 'pattern'); document.activeElement.blur() }", tab)
+                page.wait_for_function("t => t !== 'pattern' || PAT.rows", arg=tab)
+                was = page.evaluate(now)
+                self.f1(page, part)
+                for beside in (False, True):
+                    if beside:
+                        page.mouse.click(4, 4)
+                    for key in keys:
+                        page.keyboard.press(key)
+                    page.evaluate("midiMsg([0x90, 62, 100]); midiMsg([0x80, 62, 0])")
+                self.esc(page)
+                self.assertEqual(page.evaluate(now), was, tab)
+            page.evaluate("EDQ.chain")
+            self.assertEqual((st.song_path.read_bytes(), len(st.notes or [])), (before, 0))
+            # the same key and the same MIDI note, the guide closed: they do reach it
+            page.evaluate("tab('tryout'); document.activeElement.blur()")
+            page.keyboard.press("x")
+            page.wait_for_function("S.candidates[0].rejected", timeout=5000)
+            page.evaluate("tab('pattern'); setEdit(true); midiMsg([0x90, 62, 100]); midiMsg([0x80, 62, 0]); setEdit(false)")
+            page.wait_for_function("!EDQ.n", timeout=10000)
+            self.assertNotEqual(st.song_path.read_bytes(), before)
+            # from a text field, which keeps its text and the focus; F1 again closes it
+            page.evaluate("tab('tryout')")
+            page.fill("#globs", "drums/*.wav")
+            page.keyboard.press("Control+F1")  # OpenMPT's key for its options, not for help
+            self.assertFalse(page.evaluate("$('guide').open"))
+            self.f1(page, "The TRYOUT tab")
+            page.keyboard.press("F1")
+            page.wait_for_function("!$('guide').open", timeout=5000)
+            self.assertEqual(page.evaluate("[document.activeElement.id, $('globs').value]"), ["globs", "drums/*.wav"])
+            # over another window and on the start screen, which stay open; the list goes to any part
+            page.evaluate("toggle('start', true); $('transcribe-dialog').showModal()")
+            self.f1(page, "GUI: choosing samples in context")
+            self.assertTrue(page.evaluate("$('guide').contains(document.elementFromPoint(innerWidth / 2, innerHeight / 2))"))
+            page.select_option("#guide-parts", "The RACK tab")
+            self.assertEqual(page.evaluate(self.GUIDE_TOP), "The RACK tab")
+            self.esc(page)
+            self.assertEqual(page.evaluate("[$('transcribe-dialog').open, $('startmodal').classList.contains('on')]"), [True, True])
+
+    @page_fixture.skip_without_playwright
+    def test_f1_over_a_native_score_and_without_the_guide(self):
+        """In TAB / SCORE the caret and the score stay as they are; a copy without GUIDE.md says where it is."""
+        from tests.test_tablature_syntax import NATIVE_SONG
+        real = gui.document
+        with page_fixture.open_page(NATIVE_SONG, muted=True) as (page, st, d):
+            before = st.song_path.read_bytes()
+            page.evaluate("tab('tab'); setEdit(true)")
+            page.wait_for_selector(".vt-tab-score svg", timeout=20000)
+            page.wait_for_function("!SCORE.fetching && !EDQ.n")
+            page.locator("#tab-editor").focus()
+            where = "JSON.stringify([CUR, SCORE.view.revision, document.querySelector('[data-ui=at]').value])"
+            was = page.evaluate(where)
+            self.f1(page, "Native TAB / SCORE (in development)")
+            for key in ("5", "Delete", "ArrowRight", "r", "Control+z"):
+                page.keyboard.press(key)
+            self.esc(page)
+            page.wait_for_function("!SCORE.fetching && !EDQ.n")
+            self.assertEqual((page.evaluate(where), st.song_path.read_bytes()), (was, before))
+            page.keyboard.press("ArrowRight")  # the guide closed: the editor has its focus back
+            page.wait_for_function(f"was => {where} !== was", arg=was, timeout=5000)
+        with mock.patch.object(gui, "document", lambda name: "" if name == "GUIDE.md" else real(name)), \
+                page_fixture.open_page() as (page, st, d):
+            page.keyboard.press("F1")
+            page.wait_for_function("$('guide-text').textContent.includes('not in this copy')", timeout=5000)
+            self.esc(page)
+
 
 if __name__ == "__main__":
     unittest.main()

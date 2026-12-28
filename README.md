@@ -63,7 +63,7 @@ included in the Windows download. Run `python -m vulturetracker --help` for impo
 
 ## Help and details
 
-[User guide](GUIDE.md) · [Audio transcription guide](TRANSCRIPTION.md) · [Song format](SONG_FORMAT.md) · [Sample recipes](SAMPLING.md) ·
+[User guide](GUIDE.md) (F1 in the app) · [Audio transcription guide](TRANSCRIPTION.md) · [Song format](SONG_FORMAT.md) · [Sample recipes](SAMPLING.md) ·
 [Score interchange limits](TABLATURE-PARITY.md) · [Changelog](CHANGELOG.md) ·
 [Report a bug](https://github.com/shadohT1/VultureTracker/issues/new/choose)
 

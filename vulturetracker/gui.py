@@ -200,14 +200,19 @@ def create_song(path, channels=8, sample=None, template=None, bars=4):
     return path
 
 
+def document(name):
+    """SONG_FORMAT.md's or GUIDE.md's text: the copy packed with this exe or package (an exe updated on its own lies
+    beside an older download's documents), else the checkout's; "" when it is in neither place."""
+    src = next((p for p in (HTML.with_name(name), ROOT / name) if p.exists()), None)
+    return src.read_text(encoding="utf-8") if src else ""
+
+
 @functools.lru_cache(maxsize=1)
 def effect_help():
-    """The song format's volume-column, effect and S-subcommand tables (SONG_FORMAT.md, beside the checkout or bundled
-    with the exe) as {"v": {letter: text}, "e": {letter: text}, "s": {"S3": text, "S73": text, ...}}: the Pattern tab's
-    effect help."""
+    """The song format's volume-column, effect and S-subcommand tables (SONG_FORMAT.md) as {"v": {letter: text},
+    "e": {letter: text}, "s": {"S3": text, "S73": text, ...}}: the Pattern tab's effect help."""
     out = {"v": {}, "e": {}, "s": {}}
-    src = next((p for p in (ROOT / "SONG_FORMAT.md", HTML.with_name("SONG_FORMAT.md")) if p.exists()), None)
-    for line in (src.read_text(encoding="utf-8").splitlines() if src else []):
+    for line in document("SONG_FORMAT.md").splitlines():
         cells = [c.strip() for c in line.strip().strip("|").split("|")]
         codes = re.findall(r"`([^`]+)`", cells[0]) if len(cells) >= 2 and cells[0].startswith("`") else []
         if not codes:

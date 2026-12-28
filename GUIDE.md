@@ -1,6 +1,6 @@
 # VultureTracker guide
 
-The short version is [README.md](README.md); this is the long one: the app, the demos, samples, tests and notes.
+The short version is the [README](https://github.com/shadohT1/VultureTracker#readme); this is the long one: the app, the demos, samples, tests and notes.
 
 Write sample-based tracker music as a readable YAML text file and compile it to a real Impulse
 Tracker module (`.it`). Every note, instrument, envelope and effect stays visible and editable, by
@@ -129,7 +129,11 @@ default browser instead; either way it is served on localhost and nothing leaves
 no song to get the open-a-song screen with recent songs and the demos; its NEW SONG makes a song file at the path
 given (never over an existing file) with the channels asked for, an empty 64-row pattern and one instrument playing a
 one-second tone written beside the song as `<name>_tone.wav` (numbered when that name exists), with `sample_rate: 44100`, and opens it in the Pattern tab.
-Windows can take seconds to look for a song on a PC that is off; Cancel or Esc ends that wait. Pick a sample slot and
+Windows can take seconds to look for a song on a PC that is off; Cancel or Esc ends that wait.
+
+### The TRYOUT tab
+
+Pick a sample slot and
 a section of the song, add candidate WAVs by path or glob, and each candidate is rendered inside the song with
 only that slot swapped. Keys `1`–`0` switch candidates without losing the playback position, `S`/`M` toggle
 SAMPLE ALONE (the candidate's WAV by itself) vs. IN MIX, SOLO IN SONG mutes every channel that never plays the slot,
@@ -142,7 +146,9 @@ it is playback only: the song, the faders, WRITE MIX and what `U` writes stay as
 stars/reject/notes are kept per candidate beside the song (`<song>.tryout.json`), and `U` shows the YAML change before
 writing it; once written, that slot's candidate list is cleared (the choice is made; a file's rating is remembered if it
 is added again). With no candidate picked, SONG plays the song itself. Slots that have candidates are marked in the slot list
-(`24 arp ▸ 5 candidates`); rejected candidates sink to the bottom of the list (their number keys stay). When a sample
+(`24 arp ▸ 5 candidates`); rejected candidates sink to the bottom of the list (their number keys stay).
+
+When a sample
 recipe (SAMPLING.md) in the song's folder writes the slot's WAV, a RECIPE box under the candidate input shows that
 sample's entry as YAML: edit it (a hold, a note, `params:`, an `fx:` chain) and RENDER CANDIDATE renders it into a new
 WAV beside the slot's (`<name>-r1.wav`, `-r2`, …, never over the recipe's own file) and adds it to the candidates, in the
@@ -151,9 +157,15 @@ entry stays one line with its comment). A candidate rendered this way remembers 
 it. Rendering needs what `synth` needs: pedalboard (inside the exe) and the synth. When Surge XT or Dexed is
 missing, the box offers GET SURGE XT (a 300 MB download) or GET DEXED (10 MB): the app unpacks it (the exe and a pip install into
 `%LOCALAPPDATA%/VultureTracker/tools/`, a checkout into `tools/`) and renders the entry again; OB-Xd is an installer,
-linked from the message. The candidate
+linked from the message.
+
+The candidate
 you are listening to renders first; after a mute or fader change the old render keeps playing until the new one lands
-and the player says so. Under the progress bar (click or drag to seek) SOUNDING lists the channels sounding at the
+and the player says so.
+
+### The player: SOUNDING, SPEED and the loop
+
+Under the progress bar (click or drag to seek) SOUNDING lists the channels sounding at the
 playhead with the slot each plays (a looped tone until its note-off, a one-shot until its sample runs out); click one
 to solo it (playback rewinds a second when the soloed render lands, so the moment you clicked on is heard soloed).
 SPEED slows playback to 75, 50, 33, 25 or 20 % with the pitch kept (type… takes any value from 10 to 200 %). The
@@ -162,7 +174,11 @@ click it to clear the loop; LOOP FROM / TO under SECTION TO LOOP takes the span 
 of the song, `to` inclusive). The loop is playback only: the render stays the section, so switching candidates or
 moving a fader keeps the loop and no render waits on it; it works for the song and for every candidate whenever the
 span lies inside the rendered section (otherwise it says so), jumps back within a few milliseconds of its end, is kept
-in `<song>.tryout.json` and recorded with listening notes. The SPECTRUM tab is the spectrogram of the render that is
+in `<song>.tryout.json` and recorded with listening notes.
+
+### The SPECTRUM tab
+
+The SPECTRUM tab is the spectrogram of the render that is
 playing (the song or a candidate in it, with the mutes and the unwritten mix), computed by the app from that WAV: time
 across with the order boundaries marked, aligned with the playhead (click or drag to seek), frequency up in Hz on a
 LOG axis (20 Hz to 22 kHz) or a LIN one (where imaging and aliasing near the top show), colour = level in dBFS from
@@ -170,7 +186,9 @@ LOG axis (20 Hz to 22 kHz) or a LIN one (where imaging and aliasing near the top
 Under the order labels a strip gives each order's meters (S · r): the highest short-term loudness in it (EBU R128, the
 3 s before each 0.1 s; LUFS) and the stereo correlation of its span (1 mono, 0 unrelated, below 0 out of phase); OUT
 adds the loudness range of the whole render (LRA, EBU Tech 3342, LU). The agent's `measure` returns the same per
-order (`per_order`). Numbers, not a verdict. REFERENCE sets another recording under it (a WAV, MP3, FLAC, OGG or anything ffmpeg reads: a track being transcribed,
+order (`per_order`). Numbers, not a verdict.
+
+REFERENCE sets another recording under it (a WAV, MP3, FLAC, OGG or anything ffmpeg reads: a track being transcribed,
 or a mix to match), kept with the tryout settings. OFFSET is how much later the song starts than the reference, in ms
 (reference time = song time − offset; negative: earlier); ALIGN finds it by cross-correlating the onsets of what plays
 and of the reference within 30 s of the current offset (music repeats, so a beat or a bar off can score nearly as well:
@@ -180,6 +198,9 @@ its overall level matched to the song's; DELTA shows the song's level minus the 
 median of the whole span, the gain put on the reference and how much of the span it covers beside CLEAR. DELTA
 compares sound, not notes: placeholder or different sounds differ even where every note is right
 (`tools/transcription_diff.py` scores the notes).
+
+### The SONG OVERVIEW tab
+
 The Song Overview tab has a stems rail that is also a mixer: mute or solo channels, a volume and pan fader per
 channel, a MIX VOL master with the peak of what is playing, and a GAIN fader per sample slot in the slot table (click
 any fader's number, or an instrument-panel value, to type it: Enter applies it the way the fader would, clamped to the
@@ -190,18 +211,24 @@ the suite's comparison script measures a module: `compare.py` in `scratch/ut99-c
 the repository). Nothing is written until WRITE MIX → SONG, which shows the YAML
 change first (`module.channels` volume/pan, `mix_volume`, the sample's `global_volume`, edited in place).
 EXPORT STEMS and EXPORT SONG AS open the unified RENDER & EXPORT panel: choose destination, format, region, mix,
-audition mute/solo behavior and tail before starting. The tab also has the arrangement grid and the slot table. The Pattern tab is the
+audition mute/solo behavior and tail before starting. The tab also has the arrangement grid and the slot table.
+
+### The PATTERN tab
+
+The Pattern tab is the
 pattern view and editor, the whole window wide. All channels are shown by default, including empty ones;
 scroll horizontally to reach more channels, or choose **ACTIVE** to filter them. The cursor scrolls horizontally
 as you move between channels. Larger text, channel dividers and distinct beat, measure, cursor and playback
 highlights keep the grid readable. **Advanced** expands the selection, automation and composition controls;
 it starts collapsed, and the editing shortcuts still work while it is closed.
+
 **Continuous song** is on by default: the bars/patterns in the order
 list stack vertically, with one scrollbar through the entire song. Several short bars fit together in the pane.
 Click any visible row to edit that pattern occurrence; Up/Down and Page Up/Down continue into adjacent patterns.
 Manual scrolling pauses **Follow playback**; re-enable it to follow the playing row. The song-position selector
 still jumps directly to a bar. Turn off Continuous song for the single-pattern view. This is a view of the existing
 patterns, not a merge: editing a repeated pattern still affects its other occurrences, using the shared Undo history.
+
 It has a cursor (click a
 cell; the arrows, Tab, Page Up/Down, Home and End move it through rows, channels and the note, instrument, volume,
 effect letter and effect parameter columns) and the LIVE transport: libopenmpt compiled to WebAssembly plays, in the page's
@@ -362,7 +389,7 @@ per degree instead; a pitch such as `-5.0` is read as cents, as Scala's format s
 the ratio -5 and refuses the file; and a `.kbm` keyboard map is read (Scala's format), which OpenMPT does not. So is the MAP tab; its Up and Down step through the filter's matches as the arrow keys step through
 OpenMPT's tree view, but play each sound as they land on it, where OpenMPT plays a tree item on Space (`kcTreeViewPlay`;
 Space here plays the song). The keys are OpenMPT's defaults (`DefaultKeyBindings.h`; its IT set changes only keys of
-note entry): F5 play/pause, F6 the song from its start, Ctrl+F6 from the cursor, F7 the pattern looped from its first
+note entry): F1 help (`kcHelp`; here this guide), F5 play/pause, F6 the song from its start, Ctrl+F6 from the cursor, F7 the pattern looped from its first
 row, Ctrl+F7 from the cursor, F8 pause, Esc stop (`Moddoc.cpp`: F5 after a stop plays from the song's start, after a
 pause resumes with the pattern loop off), Ctrl+Space edit mode, Enter and Space cursor copy and paste, Ctrl+5 select
 the pattern, Ctrl+Q / Ctrl+A transpose (with Shift an octave), Ctrl+Up / Ctrl+Down the previous / next instrument
@@ -387,7 +414,8 @@ the cursor into the next order's pattern; on the Samples tab Esc first clears th
 Ctrl variants drive the live engine, not the Tryout's rendered player (Esc stops both); VEL→VOL starts off (OpenMPT
 records velocity by default). Any other difference from OpenMPT is a bug.
 
-**Conveniences.** F5 plays and pauses, F6 plays the song from its start (Ctrl+F6 from the cursor), F7 loops the pattern
+**Conveniences.** F1 shows this guide over whatever is open, at the part on the tab you are on; *go to…* lists the other
+parts, F1 again or Esc closes it, and meanwhile no key or MIDI note reaches the song. F5 plays and pauses, F6 plays the song from its start (Ctrl+F6 from the cursor), F7 loops the pattern
 from its first row (Ctrl+F7 from the cursor), F8 pauses and Esc stops, in every tab (OpenMPT's keys; F5 no longer
 reloads the page). METRO in the live bar clicks on every beat while the live engine
 plays, higher on the first row of each bar, by the song's row highlight (rows per beat and per bar, which also draw the
@@ -507,6 +535,8 @@ finds cells by note, instrument, volume and effect (`*` any characters, `?` one,
 the next match, in this pattern or the whole song, on the channels on show) and REPLACE ALL writes the given fields
 into every match. Every command is one step for Ctrl+Z, a song-wide replace included.
 
+### The SONG tab
+
 **The Song tab** edits the song's structure, each change written into the song file in place and undone by Ctrl+Z (or ↶)
 in the Pattern tab. SONG SETTINGS: click the title, tempo, speed, global volume, mix volume or stereo separation to
 type it (a trailing comment on its line stays). MESSAGE under it is the IT song message (OpenMPT's Comments tab):
@@ -527,6 +557,8 @@ trailing comment and the comment lines above it (a flow list across several line
 it holds comments). Patterns are to be written as `name:` with `rows:` and `data: |`, channels one `- {...}` entry per
 line and the module as a block, which is how the songs here are written; anything else is refused with the reason.
 
+### The INSTRUMENTS tab
+
 **The Instruments tab** edits the song's instruments and adds sample slots, each change written into the instrument's
 entry in place (one step for Ctrl+Z in the Pattern tab) and swapped into the live engine, so the piano keys (Z to M, Q to
 U, from the Pattern tab's OCT) play the instrument on show as it now is. NEW (playing the chosen slot), CLONE and DELETE
@@ -545,6 +577,8 @@ read as OpenMPT reads a bank
 BROWSE…); swapping a slot's WAV stays the Tryout tab's job. Settings the Tryout's INSTRUMENT panel holds unwritten for
 an instrument are written or reset there first. A pattern with no notes, and every pattern in edit mode, shows all
 its channels.
+
+### The SAMPLES tab
 
 **The Samples tab** edits a slot's WAV and its entry. The waveform is drawn from peaks the server computes for the span
 on show (both channels of a stereo WAV); the mouse wheel zooms around the pointer, Shift+wheel or the bar under it
@@ -608,10 +642,14 @@ and verifies it with libopenmpt. Renders are cached in `<song dir>/.tryout/` (th
 the environment variable `VT_WORKERS=3` renders three at once (the same bytes, measured 15-20 % sooner for a song and six
 candidates, but edits made while they render reach the live engine later).
 
+### The TUNER tab
+
 **The Tuner tab** is a chromatic tuner on the input the Record tab chooses (INPUT, INPUTS, RATE; OPEN on either tab
 opens it): the nearest note in scientific pitch (a guitar's low string is E2, a five-string bass's low B is B0), the
 same note as a pattern names it (E-3, B-1), a needle from -50 to +50 cents with the green band within 5, and the
 frequency. A = 440 Hz; it reads 27 Hz to 4.2 kHz. Between notes the last reading stays, dimmed.
+
+### The RECORD tab
 
 **The Record tab** records from an audio input (an interface such as a Focusrite Scarlett 2i2, or any input Windows
 lists) into takes beside the song. INPUT lists the devices with their drivers (on Windows WASAPI, MME and DirectSound;
@@ -647,6 +685,8 @@ hardware check.
 Recording needs `pip install sounddevice` in a source checkout (the exe carries it); `VT_FAKE_AUDIO=1` swaps in a
 simulated two-input interface to try the tab without one.
 
+### The MAP tab and FIND SIMILAR
+
 **Finding sounds: FIND SIMILAR and the MAP tab.** The app keeps an index of the WAVs under a few folders (the MAP
 tab's FOLDERS INDEXED; until others are added, the checkout's `samples/` and `tools/cc0`), in `library.json` beside the
 recent-songs list (`%APPDATA%/VultureTracker`, or `$VT_LIBRARY`). Each WAV is measured once from its first 10 s: its
@@ -669,6 +709,8 @@ command line, `tryout --like WAV -k N` adds the N nearest to the candidates give
 recipe can also rebuild a sound from blocks of other sounds (`resynth:`, SAMPLING.md); the RECIPE box renders its
 edits as candidates like any other entry.
 
+### The PAINT tab
+
 **The Paint tab** (MetaSynth's idea) draws a sound as a picture: rows are frequencies (lowest at the bottom, spread
 evenly in log frequency from LOW to HIGH Hz, or ONE ROW PER SEMITONE up from a LOW note), columns are moments over
 LENGTH seconds (the tab shows how many of the song's rows that is). BRUSH paints (SIZE is its radius in cells), LINE
@@ -683,6 +725,8 @@ dark turns that frequency down at that moment (the columns spread over the whole
 slot through it and FILTER SLOT writes it as a new WAV (`<name>-spectral_mask.wav`) and points the slot at it (one undo
 step). The picture and its settings are kept in the browser per song. Ctrl+Z undoes a stroke, CLEAR, LOAD IMAGE or a resize (↶ ↷ beside CLEAR; Ctrl+Y or Ctrl+Shift+Z redoes);
 the steps last while the app is open.
+
+### The FAUST tab
 
 **The Faust tab** takes [Faust](https://faust.grame.fr) code (EXAMPLE puts back a two-saw voice with a resonant
 filter) and compiles it in the page (COMPILE, or Ctrl+Enter; the compiler's message appears under the code). The code
@@ -716,6 +760,8 @@ MB) is fetched from npm on first use with GET FAUST, into `tools/faustwasm` (the
 `%LOCALAPPDATA%/VultureTracker/tools/faustwasm`). A sample recipe renders the same code with `faust:` (SAMPLING.md; needs
 node), chords and phrases too.
 
+### The instrument panel
+
 **Instrument panel.** Under SLOT, INSTRUMENT shows the instrument that plays the slot (through `sample:`) and what the
 tracker does to every note it plays: a volume envelope (ATTACK and DECAY in ticks, SUSTAIN held until note-off; 0 lets
 the note die away), RELEASE (the instrument's `fadeout`: how fast a replaced or released note fades), a resonant
@@ -728,6 +774,8 @@ RESET MIX) and written into the instrument's line (`volume_envelope`, `fadeout`,
 envelope in the song that the panel cannot draw (more nodes, a loop) is marked custom and stays until one of its
 sliders moves. The header folds the panel.
 
+### The NOTES tab
+
 **Listening notes.** NOTE… (`N`) in the bar under the player drops a note at the playhead. A note records the time, order and row, what was playing (the song or a candidate, the
 mutes, the unwritten mix) and the channels sounding there (each channel's last note cell with its sample number;
 `~` marks a looped tone held from an earlier note); click the chip of the channel you mean and add words if you like.
@@ -737,6 +785,8 @@ Notes belong to the version of the song they were made against: when the song ch
 notes on the old version move to `<song>.notes-<hash>.json` and `.md` beside it and the NOTES tab starts empty; the
 app's own writes keep them, and the report marks their version.
 
+### The RACK tab
+
 **The Rack tab** shows each channel's chain of mix plugins as devices: OpenMPT's nine built-in DirectX effects
 (chorus, compressor, distortion, echo, flanger, gargle, I3DL2 reverb, parametric EQ, Waves reverb; SONG_FORMAT.md
 section 3.1). Pick a channel on the left, + ADD EFFECT puts one at the end of its chain; a knob turns by dragging up or
@@ -745,6 +795,8 @@ chain, ✕ (twice) removes it and the chain closes up. A device fed by two chann
 it, and a change there changes theirs. AUTO under a knob of a channel's first device gives that parameter an SFx macro:
 SFx and then Zxx (00-7F) in the channel set it row by row, as OpenMPT does. Each change is one undo step. Only OpenMPT
 and libopenmpt play the plugins; other trackers play those channels dry.
+
+### The piano roll
 
 **The piano roll.** ROLL in the live bar shows the cursor's channel as a piano roll over the pattern's rows (pitches
 up, rows across, bar and beat lines from the song's rows per beat and bar), the other channels' notes dimmed behind it
@@ -794,8 +846,11 @@ measure is written. They are guides only, as in TuxGuitar's matrix: notes keep t
 setting is kept by the app, not in the song. On a percussion track each row shows its drum key and name
 (TuxGuitar's names for keys 27–87, "Drum key N" otherwise), and scale shading does not apply.
 
+### The AGENT panel and MCP
+
 **Agents: the AGENT panel and MCP.** An agent works on the song open in the app through one set of tools
-(`vulturetracker/agent.py`): read the song and a pattern (`song_overview`, `read_pattern`), inspect native notation
+(`vulturetracker/agent.py`): read the song and a pattern (`song_overview`, `read_pattern`; with `filled` it leaves out a
+tracker pattern's empty cells, which makes a sparse one many times shorter), inspect native notation
 and its stable IDs/revision (`read_score`), make a guarded native TAB edit with shared undo (`edit_score`), and what the compiler
 says of it (`check`), read the owner's selection
 (`get_selection`: the rows and channels selected in the Pattern tab, with what sounds there), write cells
@@ -1018,6 +1073,8 @@ undo as the other providers. Changing provider, model or server starts a fresh m
 by provider in the OS credential store, or in the settings file when that store is unavailable. Draft settings stay in
 place while the app refreshes.
 
+### Approved marks, loudness and key
+
 **Approved and by.** ✓ beside a channel (SONG tab), a pattern (SONG tab's patterns) or a sample slot (SAMPLES tab)
 marks it `approved: true` in the song file: the agent tools leave it alone. The patterns table's BY column and the
 Pattern tab's title show who wrote a pattern. The marks change nothing in the module.
@@ -1033,6 +1090,8 @@ under it the tab shows the share of the notes in that key and an estimate from t
 pitches (Krumhansl-Kessler; a channel of drum hits on fixed keys reads low, and its hover lists every channel). TAP
 there, tapped four times or more, sets the tempo from the taps for the song's speed and rows per beat. ALL OFF in the
 bar under the player stops every sound the app is making.
+
+### Standalone binary
 
 **Standalone binary:** `pip install pyinstaller && python tools/build_exe.py` produces `dist/vulturetracker.exe`,
 the whole CLI with libopenmpt bundled: `vulturetracker.exe gui song.yaml`. Double-clicking it opens the app on its

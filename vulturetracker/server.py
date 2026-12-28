@@ -771,6 +771,8 @@ class Handler(BaseHTTPRequestHandler):
             if not st:
                 return self._send(400, {"error": "Open a song first"})
             return self._send(200, st.score_view())
+        if path == "/api/guide":  # F1
+            return self._send(200, {"text": gui.document("GUIDE.md")})
         if path == "/api/chord_library":
             from .chord_library import read_library
             try:

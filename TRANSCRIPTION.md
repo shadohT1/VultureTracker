@@ -161,5 +161,5 @@ When delivering clips for listening evaluation:
 pure-DSP audio-to-MIDI binary (`build/mp3tomidi-independent`, zero neural weights or Python runtime)
 alongside timbre-free symbolic evaluation tools (`tools/symbolic_diff.py` and `tools/mp3tomidi_bench.py`)
 that compare MIDI output directly in tracker patterns, ASCII tab, ABC notation, and MIR note/frame/drum
-F1 without SoundFont timbre mismatch. See [mp3tomidi/README.md](mp3tomidi/README.md) for build, CLI,
+F1 without SoundFont timbre mismatch. See [mp3tomidi/README.md](https://github.com/shadohT1/VultureTracker/blob/main/mp3tomidi/README.md) for build, CLI,
 parity verification, and benchmarking instructions.

@@ -30,7 +30,7 @@ def selfcheck():
 
     check("vulturetracker", version("vulturetracker"))
     pkg = Path(importlib.import_module("vulturetracker").__file__).parent
-    for name in ("gui.html", "icon.png", "SONG_FORMAT.md"):  # build_exe's --add-data (SONG_FORMAT.md sits beside the checkout)
+    for name in ("gui.html", "icon.png", "SONG_FORMAT.md", "GUIDE.md"):  # build_exe's --add-data (the .md sit beside the checkout)
         check(name, lambda n=name: f"{next(p for p in (pkg / n, pkg.parent / n) if p.exists()).stat().st_size} bytes")
     check("faust_examples", lambda: f"{len(list((pkg / 'faust_examples').glob('*.dsp')))} .dsp files"
           if (pkg / "faust_examples" / "pluck.dsp").exists() else _missing(pkg / "faust_examples"))

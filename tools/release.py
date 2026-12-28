@@ -29,7 +29,7 @@ TRAILER = """\
 
 **Validation:** TODO write it: which tests ran where, and what `python tools/exe_check.py dist/vulturetracker.exe` reported
 
-`vulturetracker-win64.zip` contains the executable, ffmpeg, licences and demos. The separate `vulturetracker.exe` and `ffmpeg.exe` assets can update an existing installation; keep them beside each other.
+`vulturetracker-win64.zip` contains the executable, ffmpeg, licences, the user guide and demos. The separate `vulturetracker.exe` and `ffmpeg.exe` assets can update an existing installation; keep them beside each other.
 
 SHA-256:
 ```
