@@ -2502,8 +2502,9 @@ class TablaturePageBase:
         self.assertIn('unmetered display groups', page.inner_text('.vt-tab-meter'))
 
     def settled(self, page, condition):
-        try:
-            page.wait_for_function("!EDQ.n && !SCORE.fetching && (" + condition + ")", timeout=10000)
+        try:  # the editor writes an edit's result over "Saving…" only after the refreshed score is on the page
+            page.wait_for_function("!EDQ.n && !SCORE.fetching && document.querySelector('.vt-tab-status')?.textContent!=='Saving…'"
+                                   " && (" + condition + ")", timeout=10000)
         except page_fixture.PlaywrightError as error:
             diagnostic = page.evaluate("""() => ({
                 queue: {pending: EDQ.n, error: EDQ.err}, fetching: SCORE.fetching,
