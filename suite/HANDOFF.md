@@ -136,6 +136,9 @@ freezes the app; F1 shows GUIDE.md at the shown tab's part (`GUIDE_AT` in `gui.h
 them), and the exe, the pip package and the zip hold it; `read_pattern` takes `filled`; and Dettato's licence files, which
 the 1.12.0 source lacks.
 
+**After a change to the page:** `python tools/window_check.py` opens the app's own window hidden and muted, in about five
+seconds, and checks F1 on every tab, or runs the steps it is given (`--help`). The browser tests do not use that window.
+
 **Building the next one:** `tools/exe_check.py` now fails on a package that `requirements-build.txt` does not pin, so build
 in a fresh environment (`python -m venv DIR`) with the three commands at the top of `tools/build_exe.py`.
 
