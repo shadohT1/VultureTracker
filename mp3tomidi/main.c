@@ -1,16 +1,19 @@
-#include "drums.h"
 #include "enhance.h"
-#include "evidence.h"
 #include "features.h"
-#include "grouper.h"
-#include "lanenet.h"
+#include "independent.h"
 #include "midi.h"
 #include "nn.h"
 #include "resample.h"
 #include "retune.h"
 #include "tempo.h"
+#ifndef MP3TOMIDI_NO_DETTATO
+#include "drums.h"
+#include "evidence.h"
+#include "grouper.h"
+#include "lanenet.h"
 #include "transcribe.h"
 #include "weights.h"
+#endif
 #include <math.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -91,6 +94,7 @@ static double now_s(void) {
     return (double)ts.tv_sec + (double)ts.tv_nsec * 1e-9;
 }
 
+#ifndef MP3TOMIDI_NO_DETTATO
 static int write_f32_file(const char *path, const float *data, size_t count) {
     FILE *fp = fopen(path, "wb");
     if (!fp) return 0;
@@ -178,7 +182,10 @@ static int conf_to_vel(float conf) {
 }
 
 static int run_transcribe_cli(const char *input_mp3, const char *output_mid,
-                              const char *weights_dir, int enhanced, int emit_cc74) {
+                              const char *weights_dir, int mode, int emit_cc74) {
+    /* mode: 0 = parity, 1 = enhanced, 3 = hybrid */
+    int enhanced = (mode == 1 || mode == 3);
+    int hybrid = (mode == 3);
     struct vtwt_file wf_tr = {0}, wf_ev = {0}, wf_gp = {0}, wf_dr = {0};
     if (!load_model_weights(weights_dir, "transcriber.vtwt", &wf_tr)) {
         fprintf(stderr, "Cannot load transcriber weights (pass --weights-dir DIR or use embedded build).\n");
@@ -211,6 +218,8 @@ static int run_transcribe_cli(const char *input_mp3, const char *output_mid,
     struct midi_note *drum_notes = NULL; size_t n_drums = 0;
     struct drums_info dinfo = {0};
     struct midi_track *out_tracks = NULL;
+    struct independent_track *hyb_tracks = NULL; size_t n_hyb_tracks = 0;
+    struct midi_track *hyb_midi_in = NULL;
     struct midi_track *enh_midi_tracks = NULL;
     struct enhance_track *enh_tracks = NULL; size_t n_enh_tracks = 0;
     char **track_names = NULL;
@@ -272,7 +281,7 @@ static int run_transcribe_cli(const char *input_mp3, const char *output_mid,
         transcribe_run_free(&tr);
         free(rep_notes); rep_notes = NULL;
     }
-    free(retuned); retuned = NULL;
+    if (!hybrid) { free(retuned); retuned = NULL; }
 
     /* Drum stage (uses native source audio, only when source_rate >= 40 kHz) */
     int drums_ran = 0;
@@ -355,6 +364,28 @@ static int run_transcribe_cli(const char *input_mp3, const char *output_mid,
                drums_ran ? (dinfo.used_orchestral ? "orchestral" : "drum-kit") : "skipped",
                n_out_tracks, elapsed);
     } else {
+        const struct midi_track *enh_src = out_tracks;
+        size_t n_enh_src = n_out_tracks;
+        struct hybrid_stats hstats = {0};
+        if (hybrid) {
+            if (!independent_hybrid_fuse(out_tracks, n_out_tracks,
+                                         retuned, n_retuned, rt.ratio,
+                                         &hyb_tracks, &n_hyb_tracks, &hstats)) {
+                fputs("Hybrid acoustic rescue failed.\n", stderr);
+                goto done;
+            }
+            free(retuned); retuned = NULL;
+            hyb_midi_in = (struct midi_track *)calloc(n_hyb_tracks ? n_hyb_tracks : 1, sizeof(*hyb_midi_in));
+            if (!hyb_midi_in) goto done;
+            for (size_t i = 0; i < n_hyb_tracks; ++i) {
+                hyb_midi_in[i] = (struct midi_track){
+                    hyb_tracks[i].name, hyb_tracks[i].program, hyb_tracks[i].is_drum,
+                    hyb_tracks[i].notes, hyb_tracks[i].count, NULL, 0
+                };
+            }
+            enh_src = hyb_midi_in;
+            n_enh_src = n_hyb_tracks;
+        }
         struct tempo_info tinfo;
         if (!tempo_estimate(audio_16k, n_16k, drum_notes, n_drums, &tinfo)) {
             fputs("Tempo estimation failed.\n", stderr);
@@ -364,7 +395,7 @@ static int run_transcribe_cli(const char *input_mp3, const char *output_mid,
         enhance_opts_default(&eopts);
         eopts.emit_cc74 = emit_cc74;
         struct enhance_stats estats = {0};
-        if (!enhance_tracks(out_tracks, n_out_tracks,
+        if (!enhance_tracks(enh_src, n_enh_src,
                             audio.mono, audio.frames, audio.sample_rate,
                             audio_16k, n_16k, &eopts,
                             &enh_tracks, &n_enh_tracks, &estats)) {
@@ -380,26 +411,45 @@ static int run_transcribe_cli(const char *input_mp3, const char *output_mid,
             };
         }
         if (!midi_write_file_bpm(output_mid, enh_midi_tracks, n_enh_tracks, tinfo.bpm)) {
-            fprintf(stderr, "Failed writing enhanced MIDI file: %s\n", output_mid);
+            fprintf(stderr, "Failed writing %s MIDI file: %s\n", hybrid ? "hybrid" : "enhanced", output_mid);
             goto done;
         }
         double elapsed = now_s() - t0;
-        printf("{\"mode\":\"enhanced\",\"source_rate\":%u,\"seconds\":%.3f,\"tuning_cents\":%.2f,\"tuning_shift\":%.2f,"
-               "\"bpm\":%.3f,\"tempo_clarity\":%.3f,\"tempo_steady\":%d,"
-               "\"notes\":%zu,\"notes_in\":%zu,\"dups_dropped\":%zu,\"ghosts_dropped\":%zu,"
-               "\"drums\":%zu,\"drums_in\":%zu,\"drum_bleed_dropped\":%zu,"
-               "\"programs_refined\":%d,\"cc_events\":%zu,\"tracks\":%zu,\"elapsed_s\":%.3f}\n",
-               audio.sample_rate, (double)audio.frames / (double)audio.sample_rate,
-               rt.delta_cents, rt.shift_cents, tinfo.bpm, tinfo.clarity, tinfo.is_steady,
-               estats.pitched_out, estats.pitched_in, estats.dups_dropped, estats.ghosts_dropped,
-               estats.drums_out, estats.drums_in, estats.drum_bleed_dropped,
-               estats.programs_refined, estats.cc_events_total, n_enh_tracks, elapsed);
+        if (hybrid) {
+            printf("{\"mode\":\"hybrid\",\"source_rate\":%u,\"seconds\":%.3f,\"tuning_cents\":%.2f,\"tuning_shift\":%.2f,"
+                   "\"bpm\":%.3f,\"tempo_clarity\":%.3f,\"tempo_steady\":%d,"
+                   "\"notes\":%zu,\"notes_in\":%zu,\"dettato_wrong_dropped\":%zu,"
+                   "\"bass_rescued\":%zu,\"mid_high_rescued\":%zu,\"rescue_tracks_added\":%d,"
+                   "\"dups_dropped\":%zu,\"ghosts_dropped\":%zu,"
+                   "\"drums\":%zu,\"drums_in\":%zu,\"drum_bleed_dropped\":%zu,"
+                   "\"programs_refined\":%d,\"cc_events\":%zu,\"tracks\":%zu,\"elapsed_s\":%.3f}\n",
+                   audio.sample_rate, (double)audio.frames / (double)audio.sample_rate,
+                   rt.delta_cents, rt.shift_cents, tinfo.bpm, tinfo.clarity, tinfo.is_steady,
+                   estats.pitched_out, estats.pitched_in, hstats.dettato_wrong_dropped,
+                   hstats.bass_rescued, hstats.mid_high_rescued, hstats.rescue_tracks_added,
+                   estats.dups_dropped, estats.ghosts_dropped,
+                   estats.drums_out, estats.drums_in, estats.drum_bleed_dropped,
+                   estats.programs_refined, estats.cc_events_total, n_enh_tracks, elapsed);
+        } else {
+            printf("{\"mode\":\"enhanced\",\"source_rate\":%u,\"seconds\":%.3f,\"tuning_cents\":%.2f,\"tuning_shift\":%.2f,"
+                   "\"bpm\":%.3f,\"tempo_clarity\":%.3f,\"tempo_steady\":%d,"
+                   "\"notes\":%zu,\"notes_in\":%zu,\"dups_dropped\":%zu,\"ghosts_dropped\":%zu,"
+                   "\"drums\":%zu,\"drums_in\":%zu,\"drum_bleed_dropped\":%zu,"
+                   "\"programs_refined\":%d,\"cc_events\":%zu,\"tracks\":%zu,\"elapsed_s\":%.3f}\n",
+                   audio.sample_rate, (double)audio.frames / (double)audio.sample_rate,
+                   rt.delta_cents, rt.shift_cents, tinfo.bpm, tinfo.clarity, tinfo.is_steady,
+                   estats.pitched_out, estats.pitched_in, estats.dups_dropped, estats.ghosts_dropped,
+                   estats.drums_out, estats.drums_in, estats.drum_bleed_dropped,
+                   estats.programs_refined, estats.cc_events_total, n_enh_tracks, elapsed);
+        }
     }
     status = 0;
 
 done:
     free(enh_midi_tracks);
     enhance_tracks_free(enh_tracks, n_enh_tracks);
+    free(hyb_midi_in);
+    independent_tracks_free(hyb_tracks, n_hyb_tracks);
     if (track_names) {
         for (size_t i = 0; i < n_out_tracks; ++i) free(track_names[i]);
         free(track_names);
@@ -417,8 +467,131 @@ done:
     nn_shutdown();
     return status;
 }
+#endif /* !MP3TOMIDI_NO_DETTATO */
 
-static int run_enhance_midi_cli(const char *input_mp3, const char *in_mid, const char *out_mid, int emit_cc74) {
+static int run_independent_cli(const char *input_mp3, const char *output_mid, int emit_cc74) {
+    struct decoded_audio audio;
+    if (!decode_mp3_mono(input_mp3, &audio)) return 1;
+
+    nn_init(0);
+    int status = 1;
+    float *audio_16k = NULL, *retuned = NULL;
+    size_t n_16k = 0, n_retuned = 0;
+    struct independent_track *itracks = NULL;
+    size_t n_itracks = 0;
+    struct midi_track *base_tracks = NULL;
+    struct enhance_track *enh_tracks = NULL;
+    size_t n_enh_tracks = 0;
+    struct midi_track *out_midi = NULL;
+
+    double t0 = now_s();
+    if (!resample_mono(audio.mono, audio.frames,
+                       (double)audio.sample_rate, (double)MODEL_RATE,
+                       &audio_16k, &n_16k)) {
+        fputs("Failed to resample audio to 16 kHz.\n", stderr);
+        goto done;
+    }
+    struct retune_info rt;
+    retune_estimate(audio_16k, n_16k, &rt);
+    if (!retune_apply(audio_16k, n_16k, &rt, &retuned, &n_retuned)) {
+        fputs("Failed to apply tuning resampling.\n", stderr);
+        goto done;
+    }
+
+    struct independent_stats istats = {0};
+    if (!independent_transcribe(audio.mono, audio.frames, audio.sample_rate,
+                                retuned, n_retuned, rt.ratio,
+                                &itracks, &n_itracks, &istats)) {
+        fputs("Independent DSP transcription failed.\n", stderr);
+        goto done;
+    }
+    free(retuned); retuned = NULL;
+
+    base_tracks = (struct midi_track *)calloc(n_itracks ? n_itracks : 1, sizeof(*base_tracks));
+    if (!base_tracks) goto done;
+    const struct midi_note *drums_ptr = NULL;
+    size_t n_drums = 0;
+    for (size_t i = 0; i < n_itracks; ++i) {
+        base_tracks[i] = (struct midi_track){
+            itracks[i].name, itracks[i].program, itracks[i].is_drum,
+            itracks[i].notes, itracks[i].count, NULL, 0
+        };
+        if (itracks[i].is_drum && !drums_ptr) {
+            drums_ptr = itracks[i].notes;
+            n_drums = itracks[i].count;
+        }
+    }
+
+    struct tempo_info tinfo;
+    if (!tempo_estimate(audio_16k, n_16k, drums_ptr, n_drums, &tinfo)) {
+        fputs("Tempo estimation failed.\n", stderr);
+        goto done;
+    }
+
+    struct enhance_opts eopts;
+    enhance_opts_default(&eopts);
+    eopts.prune_ghosts = 0;
+    eopts.refine_gm = 0;
+    eopts.audio_dynamics = 1;
+    eopts.emit_cc74 = emit_cc74;
+    struct enhance_stats estats = {0};
+    if (!enhance_tracks(base_tracks, n_itracks,
+                        audio.mono, audio.frames, audio.sample_rate,
+                        audio_16k, n_16k, &eopts,
+                        &enh_tracks, &n_enh_tracks, &estats)) {
+        fputs("MIDI dynamics calibration failed.\n", stderr);
+        goto done;
+    }
+
+    out_midi = (struct midi_track *)calloc(n_enh_tracks ? n_enh_tracks : 1, sizeof(*out_midi));
+    if (!out_midi) goto done;
+    for (size_t i = 0; i < n_enh_tracks; ++i) {
+        out_midi[i] = (struct midi_track){
+            enh_tracks[i].name, enh_tracks[i].program, enh_tracks[i].is_drum,
+            enh_tracks[i].notes, enh_tracks[i].count, enh_tracks[i].ccs, enh_tracks[i].n_ccs
+        };
+    }
+
+    if (!midi_write_file_bpm(output_mid, out_midi, n_enh_tracks, tinfo.bpm)) {
+        fprintf(stderr, "Failed writing MIDI file: %s\n", output_mid);
+        goto done;
+    }
+
+    double elapsed = now_s() - t0;
+    printf("{\"mode\":\"independent\",\"source_rate\":%u,\"seconds\":%.3f,\"tuning_cents\":%.2f,\"tuning_shift\":%.2f,"
+           "\"bpm\":%.3f,\"tempo_clarity\":%.3f,\"tempo_steady\":%d,"
+           "\"notes\":%zu,\"drums\":%zu,\"kicks\":%zu,\"snares\":%zu,\"hats\":%zu,\"crashes\":%zu,"
+           "\"split_bm\":%d,\"split_mh\":%d,\"harmonic_ratio\":%.3f,"
+           "\"cc_events\":%zu,\"tracks\":[",
+           audio.sample_rate, (double)audio.frames / (double)audio.sample_rate,
+           rt.delta_cents, rt.shift_cents, tinfo.bpm, tinfo.clarity, tinfo.is_steady,
+           estats.pitched_out, estats.drums_out,
+           istats.kick_hits, istats.snare_hits, istats.hat_hits, istats.crash_hits,
+           istats.split_bass_mid, istats.split_mid_high, istats.harmonic_ratio,
+           estats.cc_events_total);
+    for (size_t i = 0; i < n_enh_tracks; ++i) {
+        printf("%s{\"name\":\"%s\",\"program\":%d,\"is_drum\":%s,\"notes\":%zu,\"ccs\":%zu}",
+               i ? "," : "", enh_tracks[i].name, enh_tracks[i].program,
+               enh_tracks[i].is_drum ? "true" : "false",
+               enh_tracks[i].count, enh_tracks[i].n_ccs);
+    }
+    printf("],\"elapsed_s\":%.3f}\n", elapsed);
+    status = 0;
+
+done:
+    free(out_midi);
+    enhance_tracks_free(enh_tracks, n_enh_tracks);
+    free(base_tracks);
+    independent_tracks_free(itracks, n_itracks);
+    free(retuned);
+    free(audio_16k);
+    free(audio.mono);
+    nn_shutdown();
+    return status;
+}
+
+static int run_enhance_midi_cli(const char *input_mp3, const char *in_mid, const char *out_mid,
+                                int emit_cc74, int use_hybrid) {
     struct decoded_audio audio;
     if (!decode_mp3_mono(input_mp3, &audio)) return 1;
     struct midi_loaded_track *loaded = NULL;
@@ -432,8 +605,9 @@ static int run_enhance_midi_cli(const char *input_mp3, const char *in_mid, const
     nn_init(0);
     int status = 1;
     double t0 = now_s();
-    float *a16 = NULL; size_t n16 = 0;
-    struct midi_track *in_tr = NULL, *out_mt = NULL;
+    float *a16 = NULL, *retuned = NULL; size_t n16 = 0, n_rt = 0;
+    struct midi_track *in_tr = NULL, *hyb_mt = NULL, *out_mt = NULL;
+    struct independent_track *hyb = NULL; size_t n_hyb = 0;
     struct enhance_track *enh = NULL; size_t n_enh = 0;
 
     if (!resample_mono(audio.mono, audio.frames, (double)audio.sample_rate, (double)MODEL_RATE, &a16, &n16)) goto done;
@@ -447,13 +621,32 @@ static int run_enhance_midi_cli(const char *input_mp3, const char *in_mid, const
         if (loaded[i].is_drum && !drums_ptr) { drums_ptr = loaded[i].notes; n_drums = loaded[i].count; }
     }
 
+    const struct midi_track *enh_src = in_tr;
+    size_t n_enh_src = n_loaded;
+    struct hybrid_stats hstats = {0};
+    if (use_hybrid) {
+        struct retune_info rt;
+        retune_estimate(a16, n16, &rt);
+        if (!retune_apply(a16, n16, &rt, &retuned, &n_rt)) goto done;
+        if (!independent_hybrid_fuse(in_tr, n_loaded, retuned, n_rt, rt.ratio, &hyb, &n_hyb, &hstats)) goto done;
+        free(retuned); retuned = NULL;
+        hyb_mt = (struct midi_track *)calloc(n_hyb ? n_hyb : 1, sizeof(*hyb_mt));
+        if (!hyb_mt) goto done;
+        for (size_t i = 0; i < n_hyb; ++i) {
+            hyb_mt[i] = (struct midi_track){ hyb[i].name, hyb[i].program, hyb[i].is_drum,
+                                             hyb[i].notes, hyb[i].count, NULL, 0 };
+        }
+        enh_src = hyb_mt;
+        n_enh_src = n_hyb;
+    }
+
     struct tempo_info tinfo;
     if (!tempo_estimate(a16, n16, drums_ptr, n_drums, &tinfo)) goto done;
     struct enhance_opts eopts;
     enhance_opts_default(&eopts);
     eopts.emit_cc74 = emit_cc74;
     struct enhance_stats estats = {0};
-    if (!enhance_tracks(in_tr, n_loaded, audio.mono, audio.frames, audio.sample_rate,
+    if (!enhance_tracks(enh_src, n_enh_src, audio.mono, audio.frames, audio.sample_rate,
                         a16, n16, &eopts, &enh, &n_enh, &estats)) goto done;
 
     out_mt = (struct midi_track *)calloc(n_enh ? n_enh : 1, sizeof(*out_mt));
@@ -467,13 +660,18 @@ static int run_enhance_midi_cli(const char *input_mp3, const char *in_mid, const
         goto done;
     }
     double elapsed = now_s() - t0;
-    printf("{\"mode\":\"enhance-midi\",\"bpm\":%.3f,\"initial_bpm\":%.3f,\"row0_ms\":%.1f,"
+    printf("{\"mode\":\"%s\",\"bpm\":%.3f,\"initial_bpm\":%.3f,\"row0_ms\":%.1f,"
            "\"tempo_clarity\":%.3f,\"worst_drift_ms\":%.2f,\"tempo_steady\":%d,"
-           "\"notes\":%zu,\"notes_in\":%zu,\"dups_dropped\":%zu,\"ghosts_dropped\":%zu,"
+           "\"notes\":%zu,\"notes_in\":%zu,\"dettato_wrong_dropped\":%zu,"
+           "\"bass_rescued\":%zu,\"mid_high_rescued\":%zu,\"rescue_tracks_added\":%d,"
+           "\"dups_dropped\":%zu,\"ghosts_dropped\":%zu,"
            "\"tracks_dropped\":%zu,\"drums\":%zu,\"drums_in\":%zu,\"drum_bleed_dropped\":%zu,"
            "\"programs_refined\":%d,\"cc_events\":%zu,\"tracks\":[",
+           use_hybrid ? "hybrid-midi" : "enhance-midi",
            tinfo.bpm, tinfo.initial_bpm, tinfo.row0_s * 1000.0, tinfo.clarity, tinfo.worst_drift_ms, tinfo.is_steady,
-           estats.pitched_out, estats.pitched_in, estats.dups_dropped, estats.ghosts_dropped,
+           estats.pitched_out, estats.pitched_in, hstats.dettato_wrong_dropped,
+           hstats.bass_rescued, hstats.mid_high_rescued, hstats.rescue_tracks_added,
+           estats.dups_dropped, estats.ghosts_dropped,
            estats.tracks_dropped, estats.drums_out, estats.drums_in, estats.drum_bleed_dropped,
            estats.programs_refined, estats.cc_events_total);
     for (size_t i = 0; i < n_enh; ++i) {
@@ -487,6 +685,9 @@ static int run_enhance_midi_cli(const char *input_mp3, const char *in_mid, const
 done:
     free(out_mt);
     enhance_tracks_free(enh, n_enh);
+    free(hyb_mt);
+    independent_tracks_free(hyb, n_hyb);
+    free(retuned);
     free(in_tr);
     free(a16);
     midi_loaded_tracks_free(loaded, n_loaded);
@@ -510,6 +711,7 @@ static int run_tempo_test(const char *input_mp3) {
     return 0;
 }
 
+#ifndef MP3TOMIDI_NO_DETTATO
 static int run_evidence_test(const char *weights_dir, const char *input_mp3) {
     struct vtwt_file wf_tr = {0}, wf_ev = {0};
     if (!load_model_weights(weights_dir, "transcriber.vtwt", &wf_tr) ||
@@ -683,10 +885,24 @@ done:
     nn_shutdown();
     return status;
 }
+#endif /* !MP3TOMIDI_NO_DETTATO */
 
 static void usage(FILE *out) {
-    fputs("Usage: mp3tomidi INPUT.mp3 -o OUTPUT.mid [--mode parity|enhanced] [--no-cc74] [--weights-dir DIR]\n"
+#ifdef MP3TOMIDI_NO_DETTATO
+    fputs("Usage: mp3tomidi-independent INPUT.mp3 -o OUTPUT.mid [--mode independent] [--no-cc74]\n"
+          "       mp3tomidi-independent --enhance-midi INPUT.mp3 BASE.mid -o OUTPUT.mid [--no-cc74]\n"
+          "       mp3tomidi-independent --hybrid-midi INPUT.mp3 BASE.mid -o OUTPUT.mid [--no-cc74]\n"
+          "       mp3tomidi-independent --tempo-test INPUT.mp3\n"
+          "       mp3tomidi-independent --inspect INPUT.mp3\n"
+          "       mp3tomidi-independent --retune-test INPUT.mp3\n"
+          "  -o PATH              Write transcribed Standard MIDI File to PATH.\n"
+          "  --mode independent   Zero-weight pure-DSP transcriber (default in standalone build).\n"
+          "  --no-cc74            Disable CC74 Brightness controller emission.\n"
+          "  --inspect            Report source rate, channels, decoded frames and mono RMS.\n", out);
+#else
+    fputs("Usage: mp3tomidi INPUT.mp3 -o OUTPUT.mid [--mode parity|enhanced|independent|hybrid] [--no-cc74] [--weights-dir DIR]\n"
           "       mp3tomidi --enhance-midi INPUT.mp3 BASE.mid -o OUTPUT.mid [--no-cc74]\n"
+          "       mp3tomidi --hybrid-midi INPUT.mp3 BASE.mid -o OUTPUT.mid [--no-cc74]\n"
           "       mp3tomidi --tempo-test INPUT.mp3\n"
           "       mp3tomidi --inspect INPUT.mp3\n"
           "       mp3tomidi --features INPUT.mp3\n"
@@ -695,17 +911,23 @@ static void usage(FILE *out) {
           "       mp3tomidi --evidence-test WEIGHTS_DIR INPUT.mp3\n"
           "       mp3tomidi --grouper-test WEIGHTS_DIR INPUT.mp3\n"
           "       mp3tomidi --drums-test WEIGHTS_DIR INPUT.mp3\n"
-          "  -o PATH          Write transcribed Standard MIDI File to PATH.\n"
-          "  --mode parity    Dettato-parity baseline (default; 120 BPM, confidence velocities).\n"
-          "  --mode enhanced  Path A enhanced MIDI (tempo grid, audio dynamics/CC7/CC11/CC74,\n"
-          "                   acoustic ghost/bleed pruning, register/envelope-aware GM patches).\n"
-          "  --no-cc74        Disable CC74 Brightness controller emission in enhanced mode.\n"
-          "  --inspect        Report source rate, channels, decoded frames and mono RMS.\n"
-          "  --features       Write float32 HCQT frames to stdout (16 kHz, first 8 s).\n", out);
+          "  -o PATH              Write transcribed Standard MIDI File to PATH.\n"
+          "  --mode parity        Dettato-parity baseline (default; 120 BPM, confidence velocities).\n"
+          "  --mode enhanced      Path A enhanced MIDI (tempo grid, audio dynamics/CC7/CC11/CC74,\n"
+          "                       acoustic ghost/bleed pruning, register/envelope-aware GM patches).\n"
+          "  --mode independent   Zero-weight pure-DSP transcriber (HPSS + iterative harmonic\n"
+          "                       salience + Viterbi tracking + multi-band drums + tempo/dynamics).\n"
+          "  --mode hybrid        Dettato + pure-DSP acoustic rescue (drops stuck wrong-pitch\n"
+          "                       notes, rescues missed sustained/bass lines, + Path A dynamics).\n"
+          "  --no-cc74            Disable CC74 Brightness controller emission.\n"
+          "  --inspect            Report source rate, channels, decoded frames and mono RMS.\n"
+          "  --features           Write float32 HCQT frames to stdout (16 kHz, first 8 s).\n", out);
+#endif
 }
 
 int main(int argc, char **argv) {
     if (argc == 2 && strcmp(argv[1], "--help") == 0) { usage(stdout); return 0; }
+#ifndef MP3TOMIDI_NO_DETTATO
     if (argc == 5 && strcmp(argv[1], "--lanenet-test") == 0) {
         return run_lanenet_test(argv[2], argv[3], argv[4]);
     }
@@ -718,10 +940,12 @@ int main(int argc, char **argv) {
     if (argc == 4 && strcmp(argv[1], "--drums-test") == 0) {
         return run_drums_test(argv[2], argv[3]);
     }
+#endif
     if (argc == 3 && strcmp(argv[1], "--tempo-test") == 0) {
         return run_tempo_test(argv[2]);
     }
-    if (argc >= 6 && strcmp(argv[1], "--enhance-midi") == 0) {
+    if (argc >= 6 && (strcmp(argv[1], "--enhance-midi") == 0 || strcmp(argv[1], "--hybrid-midi") == 0)) {
+        int use_hybrid = (strcmp(argv[1], "--hybrid-midi") == 0);
         const char *in_mp3 = argv[2];
         const char *in_mid = argv[3];
         const char *out_mid = NULL;
@@ -732,7 +956,7 @@ int main(int argc, char **argv) {
             else { usage(stderr); return 2; }
         }
         if (!out_mid) { usage(stderr); return 2; }
-        return run_enhance_midi_cli(in_mp3, in_mid, out_mid, emit_cc74);
+        return run_enhance_midi_cli(in_mp3, in_mid, out_mid, emit_cc74, use_hybrid);
     }
     if (argc == 3 && strcmp(argv[1], "--retune-test") == 0) {
         struct decoded_audio audio;
@@ -748,14 +972,22 @@ int main(int argc, char **argv) {
                rt.delta_cents, rt.strength, rt.shift_cents, rt.ratio);
         return 0;
     }
-    if (argc == 3 && (strcmp(argv[1], "--inspect") == 0 || strcmp(argv[1], "--features") == 0)) {
+    if (argc == 3 && (strcmp(argv[1], "--inspect") == 0
+#ifndef MP3TOMIDI_NO_DETTATO
+                      || strcmp(argv[1], "--features") == 0
+#endif
+       )) {
         /* Handled below */
     } else {
-        /* Parse: INPUT.mp3 -o OUTPUT.mid [--mode parity|enhanced] [--no-cc74] [--weights-dir DIR] */
+        /* Parse: INPUT.mp3 -o OUTPUT.mid [--mode parity|enhanced|independent] [--no-cc74] [--weights-dir DIR] */
         const char *input_mp3 = NULL;
         const char *output_mid = NULL;
         const char *weights_dir = NULL;
-        int enhanced = 0;
+#ifdef MP3TOMIDI_NO_DETTATO
+        int mode = 2; /* independent */
+#else
+        int mode = 0; /* 0=parity, 1=enhanced, 2=independent */
+#endif
         int emit_cc74 = 1;
         for (int i = 1; i < argc; ++i) {
             if (strcmp(argv[i], "-o") == 0 && i + 1 < argc) {
@@ -764,9 +996,15 @@ int main(int argc, char **argv) {
                 weights_dir = argv[++i];
             } else if (strcmp(argv[i], "--mode") == 0 && i + 1 < argc) {
                 const char *m = argv[++i];
-                if (strcmp(m, "parity") == 0) enhanced = 0;
-                else if (strcmp(m, "enhanced") == 0) enhanced = 1;
-                else { fprintf(stderr, "Unknown --mode: %s (expected parity or enhanced)\n", m); return 2; }
+                if (strcmp(m, "independent") == 0) mode = 2;
+#ifndef MP3TOMIDI_NO_DETTATO
+                else if (strcmp(m, "parity") == 0) mode = 0;
+                else if (strcmp(m, "enhanced") == 0) mode = 1;
+                else if (strcmp(m, "hybrid") == 0) mode = 3;
+                else { fprintf(stderr, "Unknown --mode: %s (expected parity, enhanced, independent, or hybrid)\n", m); return 2; }
+#else
+                else { fprintf(stderr, "Unknown --mode: %s (this standalone binary supports independent only)\n", m); return 2; }
+#endif
             } else if (strcmp(argv[i], "--no-cc74") == 0) {
                 emit_cc74 = 0;
             } else if (argv[i][0] != '-' && !input_mp3) {
@@ -777,7 +1015,13 @@ int main(int argc, char **argv) {
             }
         }
         if (input_mp3 && output_mid) {
-            return run_transcribe_cli(input_mp3, output_mid, weights_dir, enhanced, emit_cc74);
+            if (mode == 2) return run_independent_cli(input_mp3, output_mid, emit_cc74);
+#ifndef MP3TOMIDI_NO_DETTATO
+            return run_transcribe_cli(input_mp3, output_mid, weights_dir, mode, emit_cc74);
+#else
+            (void)weights_dir;
+            return run_independent_cli(input_mp3, output_mid, emit_cc74);
+#endif
         }
         usage(stderr);
         return 2;
@@ -788,6 +1032,7 @@ int main(int argc, char **argv) {
 
     int status = 1;
     float *resampled = NULL;
+#ifndef MP3TOMIDI_NO_DETTATO
     if (features) {
         const float *model_in = audio.mono;
         size_t model_len = audio.frames;
@@ -805,7 +1050,11 @@ int main(int argc, char **argv) {
             perror("features");
             goto done;
         }
-    } else {
+    } else
+#else
+    (void)features;
+#endif
+    {
         double squares = 0.0;
         for (size_t i = 0; i < audio.frames; ++i)
             squares += (double)audio.mono[i] * (double)audio.mono[i];

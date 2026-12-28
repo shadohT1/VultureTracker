@@ -8,21 +8,36 @@ all runtime code and weights inside. The owner chose Dettato parity first, then
 Path A enhanced MIDI and an independent non-Dettato transcriber for comparison.
 The existing Python implementation is the development reference only.
 
-**Working candidate:** `build/mp3tomidi` (58,347,571 bytes; unembedded base `build/mp3tomidi-base`).
+**Working candidates:**
+- `build/mp3tomidi` (`58,437,368` bytes; unembedded base `build/mp3tomidi-base` `1,378,850` bytes): all four
+  modes (`parity`, `enhanced`, `independent`, `hybrid`) in one offline cross-platform APE.
+- `build/mp3tomidi-independent` (`1,076,424` bytes = `1.03 MB`): zero-Dettato, zero-weight standalone
+  pure-DSP APE compiled with `-DMP3TOMIDI_NO_DETTATO` (omits all Dettato code and weights; defaults to
+  `--mode independent`).
+
 Runs completely offline with zero external files or runtime dependencies:
-`./mp3tomidi INPUT.mp3 -o OUTPUT.mid [--mode parity|enhanced] [--no-cc74]` decodes the MP3
-(`dr_mp3.h`, float32), preserves native source rate for drums, resamples to 16 kHz (`mp3tomidi/resample.c`,
-Kaiser-windowed sinc matched to `soxr HQ`), estimates/applies A440 retuning (`mp3tomidi/retune.c`),
-runs all four embedded FP16 Dettato models from `/zip/weights/*.vtwt` (`lanenet.c` + `transcribe.c`,
-`evidence.c`, `grouper.c`, `drums.c` on `nn.c` AVX2+FMA/NEON/pthread SGEMM), and writes a Type-1 SMF
-MIDI file (`mp3tomidi/midi.c`). `--mode parity` (default) preserves bit-exact Dettato parity;
-`--mode enhanced` adds native tempo/beat-grid estimation (`mp3tomidi/tempo.c`), acoustic verification,
-cross-track duplicate & ghost/drum-bleed pruning, register/envelope/harmonicity GM patch refinement,
-and orthogonal audio-driven dynamics (`CC7` mix balance + `CC11` macro expression + local-accent
-velocities + optional `CC74` brightness via `mp3tomidi/enhance.c`). Diagnostic modes `--inspect`,
-`--features`, `--retune-test`, `--tempo-test`, `--enhance-midi`, `--lanenet-test`, `--evidence-test`,
-`--grouper-test`, `--drums-test`, and optional `--weights-dir DIR` override are preserved. User audio
-is never modified.
+`./mp3tomidi INPUT.mp3 -o OUTPUT.mid [--mode parity|enhanced|independent|hybrid] [--no-cc74]` decodes
+the MP3 (`dr_mp3.h`, float32), preserves native source rate for drums, resamples to 16 kHz
+(`mp3tomidi/resample.c`, Kaiser-windowed sinc matched to `soxr HQ`), estimates/applies A440 retuning
+(`mp3tomidi/retune.c`), and writes a Type-1 SMF MIDI file (`mp3tomidi/midi.c`).
+- `--mode parity` (default in `build/mp3tomidi`) runs all four embedded FP16 Dettato models from
+  `/zip/weights/*.vtwt` (`lanenet.c` + `transcribe.c`, `evidence.c`, `grouper.c`, `drums.c` on `nn.c`
+  AVX2+FMA/NEON/pthread SGEMM) with bit-exact Dettato parity.
+- `--mode enhanced` adds native tempo/beat-grid estimation (`mp3tomidi/tempo.c`), acoustic verification,
+  cross-track duplicate & ghost/drum-bleed pruning, register/envelope/harmonicity GM patch refinement,
+  and orthogonal audio-driven dynamics (`CC7` mix balance + `CC11` macro expression + local-accent
+  velocities + optional `CC74` brightness via `mp3tomidi/enhance.c`).
+- `--mode independent` (zero Dettato weights; default in `build/mp3tomidi-independent`) runs our pure-DSP
+  engine (`mp3tomidi/independent.c`): tri-resolution STFT (`8192/2048/1024`) + 2D median HPSS with local
+  tonal-floor subtraction, low-first iterative smooth-envelope harmonic cancellation, 2-state Viterbi HMM
+  note tracking with flux-valley re-articulation, native-rate HPSS 4-band drum transcription with
+  cross-band bleed rejection, adaptive register clustering, `tempo.c`, and `enhance.c` dynamics.
+- `--mode hybrid` (zero extra weights) fuses Dettato with `independent.c`'s high-resolution HPSS acoustic
+  rescue: prunes stuck wrong-pitch Dettato notes where DSP finds a stronger verified register pitch and
+  rescues prominent missed bass and sustained lead lines before `tempo.c` + `enhance.c`.
+Diagnostic modes `--inspect`, `--features`, `--retune-test`, `--tempo-test`, `--enhance-midi`,
+`--hybrid-midi`, `--lanenet-test`, `--evidence-test`, `--grouper-test`, `--drums-test`, and optional
+`--weights-dir DIR` override are preserved. User audio is never modified.
 
 **Build, embed, and check from the repository root.** The local approved SDK is the official
 `jart/cosmopolitan` GitHub release 4.0.2, asset `cosmocc-4.0.2.zip`, unpacked under
@@ -35,11 +50,13 @@ The SDK, torch, Python and fixture encoder are development tools only.
 ```powershell
 $env:TMPDIR="$PWD/build/mp3tomidi-sdk/tmp"
 $env:Path='C:\msys64\usr\bin;'+$env:Path
-C:\msys64\usr\bin\bash.exe build/mp3tomidi-sdk/bin/cosmocc -O2 -std=c11 -Wall -Wextra -pthread -o build/mp3tomidi-base mp3tomidi/main.c mp3tomidi/features.c mp3tomidi/resample.c mp3tomidi/nn.c mp3tomidi/weights.c mp3tomidi/lanenet.c mp3tomidi/retune.c mp3tomidi/transcribe.c mp3tomidi/midi.c mp3tomidi/evidence.c mp3tomidi/grouper.c mp3tomidi/drums.c mp3tomidi/tempo.c mp3tomidi/enhance.c
+C:\msys64\usr\bin\bash.exe build/mp3tomidi-sdk/bin/cosmocc -O2 -std=c11 -Wall -Wextra -pthread -DMP3TOMIDI_NO_DETTATO -o build/mp3tomidi-independent mp3tomidi/main.c mp3tomidi/resample.c mp3tomidi/nn.c mp3tomidi/retune.c mp3tomidi/midi.c mp3tomidi/tempo.c mp3tomidi/enhance.c mp3tomidi/independent.c
+C:\msys64\usr\bin\bash.exe build/mp3tomidi-sdk/bin/cosmocc -O2 -std=c11 -Wall -Wextra -pthread -o build/mp3tomidi-base mp3tomidi/main.c mp3tomidi/features.c mp3tomidi/resample.c mp3tomidi/nn.c mp3tomidi/weights.c mp3tomidi/lanenet.c mp3tomidi/retune.c mp3tomidi/transcribe.c mp3tomidi/midi.c mp3tomidi/evidence.c mp3tomidi/grouper.c mp3tomidi/drums.c mp3tomidi/tempo.c mp3tomidi/enhance.c mp3tomidi/independent.c
 tools/transcribe-env/torch/Scripts/python.exe mp3tomidi/embed_weights.py build/mp3tomidi-base build/weights build/mp3tomidi
 tools/transcribe-env/torch/Scripts/python.exe mp3tomidi/check_frontend.py build/mp3tomidi --ffmpeg dist/ffmpeg.exe
 tools/transcribe-env/torch/Scripts/python.exe mp3tomidi/check_e2e.py build/mp3tomidi --wav demo4/vantage.wav --start-s 12.0 --seconds 12.0 --ffmpeg dist/ffmpeg.exe
 tools/transcribe-env/torch/Scripts/python.exe mp3tomidi/check_enhanced.py build/mp3tomidi --wav demo4/vantage.wav --start-s 12.0 --seconds 12.0 --ffmpeg dist/ffmpeg.exe
+tools/transcribe-env/torch/Scripts/python.exe mp3tomidi/check_independent.py build/mp3tomidi-independent --full-binary build/mp3tomidi --wav demo4/vantage.wav --start-s 12.0 --seconds 12.0 --ffmpeg dist/ffmpeg.exe
 ```
 
 **Verified:**
@@ -196,23 +213,76 @@ tools/transcribe-env/torch/Scripts/python.exe mp3tomidi/check_enhanced.py build/
       - Chroma cosine `0.871 -> 0.919` (pre-coda `0.827 -> 0.881`, coda `0.900 -> 0.944`), centroid `1678 -> 2375 Hz` (src `2638 Hz`).
       - A-weighted `250–600 Hz` mud `55.1% -> 17.3%` (src `10.9%`), `1.5–4 kHz` presence `7.7% -> 20.8%` (src `52.0%`).
       - Balanced in-mix solo levels: `Drums -22.36`, `synth saw -23.73`, `synth bass 2 -24.58`, `synth crystal -26.22` LUFS.
+- Checkpoint 3 — Independent Zero-Dettato Pure-DSP Engine (`--mode independent`,
+  `build/mp3tomidi-independent`) & Stage B Hybrid Acoustic Rescue (`--mode hybrid`,
+  `--hybrid-midi`) implemented and verified (`mp3tomidi/independent.h`, `mp3tomidi/independent.c`,
+  `mp3tomidi/main.c`, `mp3tomidi/check_independent.py`):
+  - Zero warnings under `cosmocc -O2 -std=c11 -Wall -Wextra -pthread` for BOTH
+    `build/mp3tomidi-independent` (`1,076,424` bytes = `1.03 MB`, zero Dettato code/weights) and
+    `build/mp3tomidi` (`58,437,368` bytes, `+0 KB` extra weights).
+  - Cross-platform Windows vs Linux WSL verification (`check_e2e.py`, `check_enhanced.py`,
+    `check_independent.py`) on `demo4/vantage.wav` (`12..24 s`):
+    - `--mode parity`: `79/79` pitched (`F1 = 1.0000`), `88/88` drums (`F1 = 1.0000`), WIN == WSL
+      **byte-identical** (`1,464` bytes, sha256 `8a9d9ff2606fa8bf`).
+    - `--mode enhanced`: WIN == WSL **byte-identical** (`2,365` bytes, sha256 `563a40ed314a9e86`).
+    - `--mode independent`: standalone `build/mp3tomidi-independent` vs `build/mp3tomidi --mode independent`
+      **byte-identical**, WIN == WSL **byte-identical** (`3,995` bytes, sha256 `d29c04701e3d0bbb`, `0.36 s`
+      CPU, exact `168.114 BPM`, `91` pitched notes including `E1(28)` sub-bass, `120` drums).
+    - `--mode hybrid`: WIN == WSL **byte-identical** (`3,024` bytes, sha256 `f671521ac5f32992`, rescues
+      `E1(28)` sub-bass onto `synth bass rescue` while preserving `celesta` and `Drums`).
+  - Stage A (`--mode independent`, `1.03 MB`, pure DSP) & Stage B (`--mode hybrid`, zero extra weights)
+    head-to-head benchmarks against `--mode parity`, `--mode enhanced`, and Basic Pitch (`230 KB` ONNX
+    read-only reference, no drums/grouping; scored `19.16 dB` delta / `0.869` chroma on the 4:19 test
+    passage and `11.67 dB` / `0.902` on `demo2/iron_relay.wav`, confirming zero-weight pure DSP + hybrid
+    rescue outperforms embedding Basic Pitch weights):
+    - **Private 4:19 test recording (full 258.6 s):**
+      - `--mode independent` (`7.28 s` CPU = `59x` faster than Dettato): `129.998 BPM` (`clarity 4.843`,
+        `steady 1`), `1,738` notes, `2,202` drums (`P=0.73 / R=0.84` vs Enhanced `0.60 / 0.71`), `measure.py`
+        `9.044 dB` (median `7.8 dB`), `transcription_diff` **`8.9 dB`** (vs Enhanced `10.3 dB`), 1 s RMS corr
+        **`0.945`** (vs `0.896`), onset corr **`0.63`** (vs `0.56`), centroid `2069 Hz`.
+      - `--mode hybrid` (`+7.76 s` over Dettato): **`measure.py` `7.661 dB`** (new best vs Enhanced `7.801`,
+        Parity `8.528`), `diff` `9.7 dB`, chroma **`0.949`** (vs `0.922`), 1 s RMS corr **`0.975`** (vs
+        `0.896`), intro `-1.3 dB`, outro `+1.4 dB`, `294` wrong-pitch notes dropped, `178` bass + `66`
+        mid/high notes rescued.
+    - **Private 4:19 test recording — Bars 104–114 (`192.03–210.50 s`):**
+      - `--mode independent`: catches sustained `C#4(61)` and `G#1/G1` pre-coda bass + `A1/G#1/G1` coda bass
+        + `A4/G#4/D#5` (`synth crystal` `96.7%` peak ok, `15.4 dBA` SNR); `measure.py` `11.165 dB`, `diff`
+        **`8.1 dB`** (vs Enhanced `8.7 dB`), pre-coda chroma **`0.913`** (vs `0.881`), `env_r` **`+0.474`**
+        (vs `-0.161`), Drums `P=85.9% / R=91.7%`.
+      - `--mode hybrid`: **`measure.py` `10.593 dB`** (new best vs Enhanced `10.822`, Parity `13.260`), `diff`
+        `8.7 dB`, pre-coda chroma `0.905`, `env_r` **`+0.448`**, centroid **`2692 Hz`** (src `2638 Hz`),
+        `synth lead rescue` **`100.0%` peak ok (`15.9 dBA` SNR)** on `C#4(61)`, `synth bass 2` **`84.6%` peak
+        ok** (`22/26` true fundamentals, up from `58.3%`).
+    - **`demo4/vantage.wav` (`12..24 s`, true `168 BPM`):**
+      - Parity (`22.30 s`): `17.583 dB`, `diff 11.2`, chroma `0.771`, `r1s 0.249`.
+      - Enhanced (`23.49 s`): `17.315 dB`, `diff 10.8`, chroma `0.756`, `r1s 0.584`, `110.365 BPM`.
+      - `--mode independent` (`0.33 s`, `71x` faster): **`14.474 dB`** (`-2.84 dB` better), `diff 11.1`,
+        exact **`168.114 BPM`**, `r1s 0.835`, Drums `P=0.94 / R=1.00`, catches `E1(28)` sub-bass.
+      - `--mode hybrid` (`27.50 s`): `15.581 dB` (`-1.73 dB` over Enhanced), **`diff 10.3`**, chroma
+        **`0.794`**, rescues `E1(28)` sub-bass (`P=1.00`) while keeping `celesta` and `Drums`.
+    - **`demo2/iron_relay.wav` (full `54.92 s`, true `140 BPM`):**
+      - Parity (`90.07 s`): `9.111 dB`, `diff 6.9`, chroma `0.931`, `r1s 0.161`, onset `0.55`.
+      - Enhanced (`89.54 s`): **`7.816 dB`**, **`diff 5.3`**, chroma `0.946`, `r1s 0.902`, onset `0.57`.
+      - `--mode independent` (`1.65 s`, `54x` faster): `8.390 dB`, `diff 5.8` (beats Parity), `140.083 BPM`,
+        `r1s` **`0.964`**, onset **`0.65`**, Drums **`P=0.89 / R=0.92`** (vs Dettato `0.80 / 0.86`).
+      - `--mode hybrid` (`+1.75 s`): `7.864 dB`, `diff 5.5`, chroma **`0.951`** (new best), `r1s 0.915`.
+  - Four `-17.00 LUFS` (`0` clipped samples) 4-way A/B/C/D listening packs (`Original -> Enhanced ->
+    Independent -> Hybrid`) staged in ignored `scratch/mp3tomidi-listen/` (private 4:19 Bars 104–114 &
+    intro `0–18 s`, `demo4/vantage.wav` `12..24 s`, and `demo2/iron_relay.wav` `10..28 s`), plus per-mode
+    `passage_audit.py` diagnostics, solo stems, and JSON reports.
 - Note: build with `-O2` (cosmocc GCC 14.1 `-O3` hung in GIMPLE pass `ch` on large functions; `nn.c`
   uses explicit AVX2+FMA / NEON intrinsics so `-O2` retains full speed).
 - macOS and ARM hardware remain untested.
 
-**Resume here:** Path A **Checkpoints 1 & 2** are complete, verified across Windows and Linux WSL,
-and pushed on branch `cosmopolitan-mp3tomidi-enhanced`. Next milestone — **Checkpoint 3: Non-Dettato
-Independent Transcriber (`--mode independent` + optional `--mode hybrid`):**
-1. Design and build a completely independent, non-Dettato audio-to-MIDI engine inside `mp3tomidi/`
-   (reusing `dr_mp3.h`, `resample.c`, `retune.c`, `tempo.c`, `enhance.c`, `midi.c`, `nn.c`), capable of
-   running standalone with zero Dettato weights (`--mode independent`) and optionally fusing/rescuing
-   Dettato misses (e.g., Bars 104–107 missed `C#4(61)` and `G#1/G1` bass shift where Dettato's
-   prior stays stuck on `D#1/D#2`).
-2. Benchmark pure-DSP / harmonic-CQT + HPSS + NMF/ridge-tracking + multi-band drum transcription
-   (zero extra binary size, fast CPU) vs optional lightweight neural separation/transcription trade-offs
-   (accuracy, APE binary size, RAM, CPU speed) against both the private 4:19 test recording and
-   committed demos (`demo4/vantage.wav`, `demo2/iron_relay.yaml`) using `vulturetracker/measure.py`,
-   `tools/transcription_diff.py`, and `tools/passage_audit.py`.
+**Resume here:** **Checkpoints 1, 2, and 3** are complete and verified across Windows and Linux WSL on
+branch `cosmopolitan-mp3tomidi-enhanced` (uncommitted pending owner listening evaluation and commit
+instruction):
+1. Owner ear evaluation of the `-17.00 LUFS` 4-way listening packs staged in ignored
+   `scratch/mp3tomidi-listen/` (`Original` vs `--mode enhanced` vs `--mode independent` (`1.03 MB` pure
+   DSP) vs `--mode hybrid` (acoustic rescue)) on both the private 4:19 recording and the two committed
+   demos (`demo4/vantage.wav`, `demo2/iron_relay.wav`).
+2. Iterate on any audible flaw the owner flags by ear (e.g., bass pulse tracking in pre-coda, GM patch
+   preferences, or drum kit balance), or commit/push once approved.
 3. Optional later checks: orchestral percussion routing (`router >= 0.5` + timpani) and macOS / ARM64.
 Keep copyrighted game audio strictly in ignored `scratch/`, and keep `Listen to current preview.lnk`
 and `suite/rift/variants/build.log` untouched.
