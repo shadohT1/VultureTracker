@@ -792,8 +792,8 @@ option.hascand{color:var(--acc);font-weight:700}
   <p id="take-status" role="status" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:16vh;overflow:auto"></p>
   <button onclick="$('transcribe-dialog').close()">Close</button>
 </dialog>
-<dialog id="song-loading" aria-labelledby="song-load-label" aria-busy="true" oncancel="event.preventDefault()" onkeydown="event.stopPropagation()" style="background:var(--panel);color:var(--ink);border:1px solid var(--line)">
-  <p id="song-load-label" role="status"></p><progress aria-label="Loading"></progress>
+<dialog id="song-loading" aria-labelledby="song-load-label" aria-busy="true" oncancel="if($('song-load-cancel').hidden)event.preventDefault()" onclose="if(!this.open)$('song-load-cancel').click()" onkeydown="event.stopPropagation()" style="background:var(--panel);color:var(--ink);border:1px solid var(--line)">
+  <p id="song-load-label" role="status"></p><progress aria-label="Loading"></progress> <button id="song-load-cancel" hidden>Cancel</button>
 </dialog>
 <dialog id="collection-dialog" style="background:var(--panel);color:var(--ink);border:1px solid var(--line);width:900px;max-width:90vw;max-height:85vh;overflow:auto" onkeydown="event.stopPropagation()">
   <h3>Score collection</h3>
@@ -867,7 +867,11 @@ async function withSongLoad(label,action){
   try{return await action()}catch(e){alert(e.message)}finally{dialog.close()}
 }
 async function openSong(p){if(!p)return;return withSongLoad('Opening '+p.split(/[\\/]/).pop()+'…',async()=>{
-  await EDQ.chain;const r=await fetch('/api/open',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({path:p})});const j=await r.json();if(j.error)alert(j.error);else{resetPlayer();await refresh();toggle('start',false);if(faOn())faOpen();return true}})}
+  await EDQ.chain;const stop=$('song-load-cancel'),open=look=>fetch('/api/open',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({path:p,look})}).then(r=>r.json());
+  // first only a look for the file, which Cancel and Esc leave: while the PC that has it is off, Windows looks for seconds
+  let j=await Promise.race([open(true),new Promise(leave=>{stop.onclick=()=>leave(null);stop.hidden=false})]).finally(()=>{stop.onclick=null;stop.hidden=true});
+  if(!j)return;if(!j.error)j=await open(false);
+  if(j.error)alert(j.error);else{resetPlayer();await refresh();toggle('start',false);if(faOn())faOpen();return true}})}
 let takeSession=null,takeSongs={},takePending=null;
 const takeLabels={mix:'Full mix · tracker preview',drums:'Full mix with separated drums',stems:'Full stem take'};
 async function takeBrowse(){

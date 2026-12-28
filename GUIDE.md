@@ -128,7 +128,8 @@ opens the app in its own window (`pip install pywebview`; without it, or with `-
 default browser instead; either way it is served on localhost and nothing leaves your machine). Run it with
 no song to get the open-a-song screen with recent songs and the demos; its NEW SONG makes a song file at the path
 given (never over an existing file) with the channels asked for, an empty 64-row pattern and one instrument playing a
-one-second tone written beside the song as `<name>_tone.wav` (numbered when that name exists), with `sample_rate: 44100`, and opens it in the Pattern tab. Pick a sample slot and
+one-second tone written beside the song as `<name>_tone.wav` (numbered when that name exists), with `sample_rate: 44100`, and opens it in the Pattern tab.
+Windows can take seconds to look for a song on a PC that is off; Cancel or Esc ends that wait. Pick a sample slot and
 a section of the song, add candidate WAVs by path or glob, and each candidate is rendered inside the song with
 only that slot swapped. Keys `1`–`0` switch candidates without losing the playback position, `S`/`M` toggle
 SAMPLE ALONE (the candidate's WAV by itself) vs. IN MIX, SOLO IN SONG mutes every channel that never plays the slot,

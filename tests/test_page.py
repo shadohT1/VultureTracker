@@ -631,6 +631,41 @@ class TestPage(unittest.TestCase):
                 server.Handler.state = server.Handler.recorder = server.Handler.rec_devices = None
                 st.close()
 
+    @page_fixture.skip_without_playwright
+    def test_the_look_for_a_song_on_a_pc_that_is_off_can_be_left(self):
+        """Windows looks for it for seconds. CANCEL and Esc give the app back at once, with its song; left alone, the look
+        ends with the system's message."""
+        share, answer, real = r"\\pc\music\song.yaml", threading.Event(), Path.stat
+        self.addCleanup(answer.set)
+
+        def look(path, *args, **kw):
+            if str(path) != share:
+                return real(path, *args, **kw)
+            answer.wait(20)
+            raise FileNotFoundError(53, "The network path was not found", share)
+        with mock.patch.object(Path, "stat", look), page_fixture.open_page() as (page, st, d):
+            dialogs = []
+            page.on("dialog", lambda dlg: (dialogs.append(dlg.message), dlg.dismiss()))
+            for leave in (lambda: page.click("#song-load-cancel"), lambda: page.keyboard.press("Escape")):
+                page.evaluate("path => { openSong(path) }", share)  # not waited for
+                page.wait_for_selector("#song-load-cancel", timeout=5000)
+                leave()
+                page.wait_for_function("!$('song-loading').open", timeout=5000)
+                self.assertEqual(page.evaluate("fetch('/api/state').then(r => r.json()).then(j => j.song.path)"),
+                                 str(st.song_path))
+            self.assertIs(server.Handler.state, st)
+            # a song that is there opens as before, and its window closing (told a frame later) does not leave the next look
+            self.assertTrue(page.evaluate("async ([here, share]) => { const ok = await openSong(here); openSong(share); return ok }",
+                                          [str(st.song_path), share]))
+            self.assertIsNot(server.Handler.state, st)
+            page.evaluate("new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))")
+            self.assertTrue(page.evaluate("$('song-loading').open"))
+            self.assertEqual(dialogs, [])
+            answer.set()
+            page.wait_for_function("!$('song-loading').open", timeout=5000)
+            self.assertEqual(len(dialogs), 1)
+            self.assertIn("The network path was not found", dialogs[0])
+
 
 if __name__ == "__main__":
     unittest.main()

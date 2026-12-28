@@ -131,6 +131,9 @@ What shipped in 1.12.0 (the full list is in [CHANGELOG.md](../CHANGELOG.md)):
 - The exe no longer holds `anthropic` and other packages that 1.11.0 packed by accident from the everyday Python. The
   AGENT panel's Anthropic API choice needs the source and `pip install anthropic`.
 
+**On `main` since then, not released:** opening a song on a PC that is off no longer freezes the app (`## Unreleased` in
+the changelog), and Dettato's licence files, which the 1.12.0 source lacks.
+
 **Building the next one:** `tools/exe_check.py` now fails on a package that `requirements-build.txt` does not pin, so build
 in a fresh environment (`python -m venv DIR`) with the three commands at the top of `tools/build_exe.py`.
 
@@ -145,9 +148,8 @@ The digests of the three uploaded files match local `dist/` and the published re
 Verified:
 - [GitHub's checks](https://github.com/shadohT1/VultureTracker/actions/runs/52210307622) on `dee640e`: 1,828 unit tests on
   Linux (Python 3.10 and 3.14) and Windows (17, 17 and 16 skipped) and 320 browser page tests (3 skipped).
-- The tests GitHub skips, on the owner's PC: `test_faust`, `test_import`, `test_agent`, `test_synth`,
-  `test_rehearsal_arrangement_page` and `test_real_interchange`. Not run anywhere: the native Save dialog test and the
-  Dexed patch test.
+- The tests GitHub skips, on the owner's PC: `test_faust`, `test_import`, `test_agent`, `test_synth` (with the Dexed patch
+  test), `test_rehearsal_arrangement_page` and `test_real_interchange`. Not run anywhere: the native Save dialog test.
 - [Clean Windows build of the tag](https://github.com/shadohT1/VultureTracker/actions/runs/52212452356), with its exe check.
 - The published exe: `tools/exe_check.py`, its browser modes `--place`, `--fit`, `--capo` and `--native-it`, and its own
   window with the page in it. The ZIP is intact and holds only committed files beside the exe and ffmpeg.

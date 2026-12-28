@@ -243,6 +243,47 @@ class TestGui(unittest.TestCase):
         self.assertEqual(json.loads(recent.read_text()), [str(here), share])
         self.assertNotIn(share, looked)
 
+    def test_a_slow_look_for_a_song_holds_up_nothing_else(self):
+        """While the PC that has a song is off, Windows looks for the file for seconds. The other requests are answered
+        meanwhile, the page's look opens nothing, and both ways end with the system's message."""
+        import threading
+        share, looking, answer = r"\\pc\music\song.yaml", threading.Event(), threading.Event()
+
+        def slow(real):
+            def look(path, *args, **kw):
+                if str(path) != share:
+                    return real(path, *args, **kw)
+                looking.set()
+                answer.wait(20)
+                raise FileNotFoundError(53, "The network path was not found", share)
+            return look
+
+        def ask(path, look):
+            return self.fetch(port, "/api/open", json.dumps({"path": str(path), "look": look}).encode())
+        st = self.state()
+        port, stop = self.serve(st)
+        try:
+            with mock.patch.object(Path, "stat", slow(Path.stat)), mock.patch.object(Path, "resolve", slow(Path.resolve)):
+                for look in (True, False):
+                    looking.clear()
+                    answer.clear()
+                    got = []
+                    opening = threading.Thread(target=lambda: got.append(ask(share, look)), daemon=True)
+                    opening.start()
+                    self.assertTrue(looking.wait(5))
+                    self.assertTrue(server.Handler.song_lock.acquire(timeout=2), "the look holds the lock of every request")
+                    server.Handler.song_lock.release()
+                    self.assertEqual(self.fetch(port, "/api/state")[0], 200)
+                    answer.set()
+                    opening.join(5)
+                    self.assertEqual(got[0][0], 400)
+                    self.assertIn(b"network path was not found", got[0][2])
+            self.assertEqual(ask(st.song_path, True)[0], 200)
+            self.assertIs(server.Handler.state, st)
+        finally:
+            answer.set()
+            stop()
+
     def test_reloads_share_one_measuring_thread(self):
         """Each reload hands the song's sample files to the State's one measuring thread instead of starting a thread of
         its own: five reloads while a measurement hangs leave one thread measuring, and every file is measured after."""

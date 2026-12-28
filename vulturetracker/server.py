@@ -970,7 +970,9 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError("the request body must be a JSON object")
             LABEL.name = _step_label(act, body)
             if act == "open":
-                self.open_song(body["path"])
+                Path(body["path"]).stat()  # before song_lock, which every request takes: with the PC that has it off, this takes seconds
+                if not body.get("look"):  # a look opens nothing: the page's first step, which can be left
+                    self.open_song(body["path"])
             elif act == "transcribe":
                 return self._send(200, self.transcription.prepare(body))
             elif act == "transcription-midi":

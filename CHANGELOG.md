@@ -2,6 +2,11 @@
 
 What changed in each VultureTracker release (the GitHub release notes, without their download and checksum parts). Newest first.
 
+## Unreleased
+
+- Opening a song on a network share whose PC is off no longer freezes the app. Windows can look for the file for several
+  seconds; the rest keeps running meanwhile, and Cancel or Esc in the "Opening…" window ends the wait.
+
 ## 1.12.0 (2026-12-27)
 
 - After importing a module, tab or MIDI file, the app shows what the import changed or left out. Until now that list was
