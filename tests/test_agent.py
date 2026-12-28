@@ -880,6 +880,20 @@ class AgentTests(unittest.TestCase):
         self.assertEqual(agent.run(st, "key_check", {})["key"], "A minor")
         self.assertEqual(len(st.agent_log), 10)   # every call logged, the refused ones too
 
+    def test_read_pattern_can_leave_out_the_empty_cells(self):
+        """`filled`: the cells that hold something, each after its channel's number (the one write_cells takes), and
+        only the rows that have one. An effect or a note off alone counts."""
+        st = self.state()
+        self.assertTrue(agent.run(st, "write_cells", {"pattern": "p1", "cells": [
+            {"row": 2, "channel": 1, "cell": "=== .. ... ..."}, {"row": 3, "channel": 2, "cell": "... .. ... D02"}]}).get("ok"))
+        read = lambda **a: agent.run(st, "read_pattern", {"pattern": "p1", "filled": True, **a})
+        self.assertEqual(read()["rows"], ["00: ch1 C-5 01 ... ...", "02: ch1 === .. ... ... | ch2 C-5 02 ... ...",
+                                          "03: ch2 ... .. ... D02"])
+        self.assertEqual((read()["summary"], read()["pattern_rows"]), ("3 filled rows of p1", 4))
+        self.assertEqual(read(channels=[9, 2], from_row=1, to_row=2)["rows"], ["02: ch2 C-5 02 ... ..."])
+        self.assertEqual(read(from_row=1, to_row=1)["rows"], [])
+        self.assertEqual(len(agent.run(st, "read_pattern", {"pattern": "p1"})["rows"]), 4)
+
     def test_plugins_respect_approved_channels(self):
         st = self.state()
         st.song_edit([{"op": "mark", "what": "channel", "key": 0, "approved": True}])
@@ -2035,6 +2049,7 @@ class NativeScoreAgentTests(unittest.TestCase):
         pattern = agent.run(st, 'read_pattern', {'pattern': 'a', 'occurrence': 'first'})
         self.assertTrue(pattern['positions'])
         self.assertEqual(pattern['positions'][0]['row'], [12, 13])
+        self.assertIn('native score', agent.run(st, 'read_pattern', {'pattern': 'a', 'occurrence': 'first', 'filled': True})['error'])
         result = agent.run(st, 'edit_score', {'revision': st.text_sha(),
                                             'edit': {'op': 'note_set', 'pattern': 'a', 'beat': 'chord',
                                                      'note': {'id': 'e', 'fret': 3}}})

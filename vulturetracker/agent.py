@@ -651,12 +651,19 @@ def _pattern_index(st, ref):
     raise ValueError(f"no pattern {ref!r}")
 
 
-def _rows_text(st, index, r0=0, r1=None, chans=None, occurrence=None):
+def _rows_text(st, index, r0=0, r1=None, chans=None, occurrence=None, filled=False):
+    """'RR: cell | cell' per row; filled: only the cells that hold something, each after its channel ('ch3 C-5 01 ...'),
+    and only the rows that have one."""
+    from .model import Cell
+    from .notation import format_cell
     view = st.pattern_rows(index, occurrence)
     rows = view.get("display_rows", view["rows"])
     r1 = len(rows) - 1 if r1 is None else min(int(r1), len(rows) - 1)
-    pick = (lambda row: [row[c] for c in chans if c < len(row)]) if chans else (lambda row: row)
-    return [f"{r:02d}: " + " | ".join(pick(rows[r])) for r in range(max(0, int(r0)), r1 + 1)]
+    skip = format_cell(Cell()) if filled else None
+    pick = lambda row: [f"ch{c + 1} {row[c]}" if filled else row[c]
+                        for c in chans or range(len(row)) if c < len(row) and row[c] != skip]
+    picked = ((r, pick(rows[r])) for r in range(max(0, int(r0)), r1 + 1))
+    return [f"{r:02d}: " + " | ".join(cells) for r, cells in picked if cells or not filled]
 
 
 @tool("song_overview", "The open song: title, tempo, speed, BPM, key, channels (1-based numbers, names, their effect "
@@ -695,21 +702,28 @@ def song_overview(st, a):
       {"pattern": {"type": ["string", "integer"], "description": "a pattern name, or a play-order position"},
        "from_row": {"type": "integer"}, "to_row": {"type": "integer"},
        "occurrence": {"type": "string", "description": "required score occurrence ID from read_score"},
-       "channels": {"type": "array", "items": {"type": "integer"}, "description": "1-based channel numbers (default all)"}},
+       "channels": {"type": "array", "items": {"type": "integer"}, "description": "1-based channel numbers (default all)"},
+       "filled": {"type": "boolean", "description": "tracker songs: leave out the empty cells, and the rows with nothing "
+                  "in them ('RR: ch3 cell | ch7 cell'). Much shorter; use it unless you need the empty cells"}},
       ["pattern"])
 def read_pattern(st, a):
     i = _pattern_index(st, a["pattern"])
+    filled = bool(a.get("filled"))
+    if filled and st.mod.native_score:
+        raise ValueError("filled is for tracker songs: in a native score a blank cell can hide notes that collide. "
+                         "Read it without filled")
     chans = [c - 1 for c in a["channels"]] if a.get("channels") else None
     occurrence = a.get("occurrence")
     if occurrence is None and st.mod.native_score and type(a['pattern']) is int:
         occurrence = st.mod.native_score['view']['occurrences'][a['pattern']]['id']
-    rows = _rows_text(st, i, a.get("from_row", 0), a.get("to_row"), chans, occurrence)
+    rows = _rows_text(st, i, a.get("from_row", 0), a.get("to_row"), chans, occurrence, filled)
     exact = st.pattern_rows(i, occurrence) if st.mod.native_score else {}
     return {"pattern": st.mod.patterns[i].name, "channels": [c + 1 for c in chans] if chans else "all", "rows": rows,
+            **({"pattern_rows": len(st.mod.patterns[i].rows)} if filled else {}),
             **({"positions": exact["positions"], "ownership": exact["ownership"], "occurrence": occurrence,
                 "collisions": exact.get("collisions", []),
                 "raw_rows": exact["rows"], "revision": exact["revision"]} if exact else {}),
-            "summary": f"{len(rows)} rows of {st.mod.patterns[i].name}"}
+            "summary": f"{len(rows)} {'filled ' if filled else ''}rows of {st.mod.patterns[i].name}"}
 
 
 @tool("get_selection", "What the owner has selected in the app's pattern view (or where the cursor is): the pattern, "
@@ -1846,7 +1860,8 @@ This is an in-app music session, not repository development. Work only through t
 Do not perform or discuss repository/wiki maintenance, coding-session handoffs or global instruction files.
 Only find_tools, call_tool and read_tool_result are directly callable. The names below describe song operations:
 use find_tools for their argument schemas, then call_tool with the name and arguments_json. Request only schemas
-needed now. Read only relevant pattern rows/channels; avoid repeated full overviews. Large outputs have a result_id
+needed now. Read only relevant pattern rows/channels, in a tracker song with read_pattern's filled (it leaves out the
+empty cells); avoid repeated full overviews. Large outputs have a result_id
 and next_offset: use read_tool_result for more, never repeat an edit to retrieve its output. Saved results are
 historical snapshots; re-read current state before editing. Internal continuation summaries are private context;
 do not repeat them or narrate context management to the owner.
