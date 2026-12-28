@@ -1,7 +1,8 @@
 // The live engine's AudioWorklet processor. The server serves /engine-worklet.js as the libopenmpt glue wrapped in
 // loadGlue(), then engine-core.js, then this file. The page passes the wasm bytes in processorOptions and talks over the
-// port: load (module bytes, optionally at an order/row: an edit swaps the module where it plays), play (from an order/row),
-// stop, mute, loop (a span of [order, row] .. [order, row], module order indices, `to` inclusive; null: the song loops
+// port: load (module bytes, optionally at an order/row: an edit swaps the module where it plays), play (from an order/row;
+// without one it goes on), step (OpenMPT's Play Row: the row plays once and the song waits there, its notes ringing on;
+// tracker songs only), stop, mute, loop (a span of [order, row] .. [order, row], module order indices, `to` inclusive; null: the song loops
 // whole), note / noteoff (a preview: on the playing song, or on a copy with every channel muted while stopped), tempo,
 // metro (a click on every beat row while the song plays, higher on the bar's first row: {on, beat, bar} in rows), chvol /
 // chpan (a fader as it moves: a channel's volume 0-1 or pan -1..1 at once; the swap its release brings makes it exact).
@@ -57,6 +58,8 @@ class VTEngine extends AudioWorkletProcessor {
     this.song = null;
     this.preview = null;
     this.playing = false;
+    this.stepping = false;  // the song waits at a row played by `step`, or plays it
+    this.halted = true;      // nothing rings that the next step should go on from
     this.quanta = 0;
     this.loop = null;
     this.metro = null;
@@ -121,9 +124,18 @@ class VTEngine extends AudioWorkletProcessor {
         if (this.pending) this.pending.song.free();
         this.pending = null;
         if (song.score) {
+          this.stepping = false;
           this.stageScore(song, target, m.id, !!keep && (pending ? pending.follow : this.playing),
                           keep && pending ? pending.play : this.playing, time);
-        } else if (keep && this.factor === 1) {
+        } else if (keep && old.stepped && song.takeOver(old)) {
+          this.take(song);
+        } else if (!keep || old.stepped && !this.playing) {
+          const at = keep ? old.position() : m;  // keep: a channel more or less than at the last step, whose notes end
+          if (at.order != null) song.seek(at.order, at.row);
+          this.take(song);
+          this.stepping = false;
+          this.halted = !this.playing;
+        } else if (this.factor === 1) {
           // the swapped-in song starts PRE seconds back and plays that part silently, a few quanta's worth per quantum,
           // while the old one goes on; it takes over on the frame the old one has reached. A seek straight to the row
           // would give each channel its current note but drop the voices still fading from earlier notes (a pad's
@@ -134,7 +146,7 @@ class VTEngine extends AudioWorkletProcessor {
           song.seekSeconds(Math.max(0, t - PRE));
           this.pending = {song, id: m.id, need: Math.max(0, Math.round((t - song.position().seconds) * sampleRate))};
           if (!this.playing) this.catchUp(Infinity);
-        } else if (keep) {
+        } else {
           // a seek lands on the start of the row: the part of the row already played is rendered again and dropped, so
           // the swapped-in song goes on from the same frame instead of repeating it (up to a row: 91 ms at tempo 110 speed 4)
           const at = old.position();
@@ -143,10 +155,19 @@ class VTEngine extends AudioWorkletProcessor {
           song.seek(at.order, at.row);
           while (skip > 0) { const got = song.read(sampleRate, Math.min(4096, skip), this.sL, this.sR); if (!got) break; skip -= got }
           this.take(song);
-        } else {
-          if (m.order != null) song.seek(m.order, m.row);
-          this.take(song);
         }
+      } else if (m.type === 'step') {
+        if (!this.song || this.song.score || this.pending?.native) return;
+        if (this.pending) {  // an edit still on its way in: it takes over at once
+          const {song, id} = this.pending;
+          this.pending = null;
+          this.halted = !song.takeOver(this.song);
+          this.take(song, id);
+        }
+        if (!this.song.step(m.order, m.row, this.halted)) return;
+        this.preview.fadeNotes();
+        this.playing = this.halted = false;
+        this.stepping = true;
       } else if (m.type === 'play') {
         const source = this.pending?.song || this.song;
         if (m.countIn) {
@@ -174,7 +195,9 @@ class VTEngine extends AudioWorkletProcessor {
         }
         if (this.pending) { const {song: s, id} = this.pending; this.pending = null; this.take(s, id) }
         if (m.order != null) this.song.seek(m.order, m.row);
+        else this.song?.playOn();
         this.playing = true;
+        this.stepping = this.halted = false;
         this.lastRow = null;
       } else if (m.type === 'metro') {
         this.metro = m.on ? m : null;
@@ -187,8 +210,8 @@ class VTEngine extends AudioWorkletProcessor {
         this.practice = m.config ? {...m.config, percent:m.config.from, pass:1} : null;
         this.clearLoopReplay();
       } else if (m.type === 'stop') {
-        this.playing = false;
-        if (!m.pause) { this.countIn = null; this.practice = null; }
+        this.playing = this.stepping = false;
+        if (!m.pause) { this.halted = true; this.countIn = null; this.practice = null; }
         this.click = null;
         if (this.pending?.native) { this.pending.play = false; this.pending.follow = false; }
         else if (this.pending?.resume != null) this.pending.resume = false;
@@ -345,7 +368,7 @@ class VTEngine extends AudioWorkletProcessor {
     try { return this.render(inputs, outputs); }
     catch (error) {
       const id = this.pending?.id;
-      this.playing = false;
+      this.playing = this.stepping = false;
       this.pending?.song.free(); this.pending = null;
       this.clearLoopReplay();
       this.song?.free(); this.song = null;
@@ -461,7 +484,7 @@ class VTEngine extends AudioWorkletProcessor {
           if (p.row % this.metro.beat === 0) this.click = {n: 0, at: i, f: p.row % this.metro.bar === 0 ? 2000 : 1250};
         }
       }
-    } else if (this.playing && !this.loop && !this.metro) this.song.read(sampleRate, n, L, R);
+    } else if (this.stepping || this.playing && !this.loop && !this.metro) this.song.read(sampleRate, n, L, R);
     else if (this.playing) {  // in steps of 32 frames: past the loop's end (or before its start) it jumps back, and a new
       // beat row starts a click, each within 0.7 ms
       const cmp = (o, r, x) => o - x[0] || r - x[1];
@@ -515,7 +538,7 @@ class VTEngine extends AudioWorkletProcessor {
     }
     if (++this.quanta % 4 === 0) {
       const p = this.song.position();
-      this.port.postMessage({type: 'pos', ...p, playing: this.playing, vu: this.song.vu(), frame: currentFrame});
+      this.port.postMessage({type: 'pos', ...p, playing: this.playing, vu: this.playing || this.stepping ? this.song.vu() : [], frame: currentFrame});
     }
     return true;
   }

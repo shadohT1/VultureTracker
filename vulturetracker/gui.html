@@ -290,7 +290,7 @@ option.hascand{color:var(--acc);font-weight:700}
       <div style="display:flex;align-items:baseline;gap:10px"><span class="k" id="pattitle" style="white-space:nowrap">PATTERN VIEW</span><span class="mono" id="patrow" style="font-size:10px;color:var(--acc);white-space:nowrap"></span><span id="sr-cur" class="sr" aria-live="polite"></span><span id="pathelp" style="flex:1;min-width:0;font-size:10px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">click a cell for the cursor · Ctrl+Space: edit mode (keys write into the song file, in place; Ctrl+Z undoes)</span></div>
       <div id="livebar" style="display:flex;align-items:center;gap:4px;margin-top:6px;flex-wrap:wrap">
         <span class="k" style="margin-right:2px" title="the live engine: libopenmpt compiled to WebAssembly, playing in the page's audio thread the whole song as it is now (the unwritten mix in)">LIVE</span>
-        <span class="btn sm" id="lv-cur" onclick="lvPlayCursor()" title="play the song from the cursor (Ctrl+F6); again stops">▶ FROM CURSOR</span><span class="btn sm" onclick="lvPlay(0,0,true)" title="play the song from its start (F6; F5 plays and pauses)">▶ SONG</span><span class="btn sm" id="lv-pat" onclick="lvLoopPattern()" title="loop the pattern at the cursor, from the cursor's row (Ctrl+F7; F7 from its first row)">↻ PATTERN</span><span class="btn sm" onclick="lvStop()" title="stop (Esc; F8 pauses)" role="button" aria-label="stop">■</span>
+        <span class="btn sm" id="lv-cur" onclick="lvPlayCursor()" title="play the song from the cursor (Ctrl+F6); again stops">▶ FROM CURSOR</span><span class="btn sm" id="lv-row" onclick="lvStep()" title="play the row at the cursor alone, its notes ringing on, and go a row down: again adds the next row (Ctrl+Enter, OpenMPT's Play Row; F5 then plays on from there, F8 or Esc silences it)">▶ ROW</span><span class="btn sm" onclick="lvPlay(0,0,true)" title="play the song from its start (F6; F5 plays and pauses)">▶ SONG</span><span class="btn sm" id="lv-pat" onclick="lvLoopPattern()" title="loop the pattern at the cursor, from the cursor's row (Ctrl+F7; F7 from its first row)">↻ PATTERN</span><span class="btn sm" onclick="lvStop()" title="stop (Esc; F8 pauses)" role="button" aria-label="stop">■</span>
         <span class="btn sm" id="lv-edit" onclick="setEdit(!EDIT)" title="edit mode (Ctrl+Space): the keys write into the pattern at the cursor, each change written into the song file in place">● EDIT</span><span class="k">STEP</span><input id="lv-step" type="number" min="0" max="16" value="1" style="width:34px;font:10px var(--mono);padding:1px 3px" title="rows the cursor moves after a note is entered"><span class="k" title="record quantize (OpenMPT's): a note entered while the song plays goes to the nearest multiple of this many rows; 0 off">QUANT</span><input id="lv-quant" type="number" min="0" max="64" value="0" style="width:34px;font:10px var(--mono);padding:1px 3px" onchange="try{localStorage.quant=this.value}catch(e){}" title="record quantize (OpenMPT's): a note entered while the song plays goes to the nearest multiple of this many rows; 0 off"><label style="font:9.5px var(--mono);display:inline-flex;align-items:center;gap:2px" title="record note-off (OpenMPT's Record Note Off): in edit mode, letting go of a piano key or a MIDI key writes a note-off (=== with instruments, ^^^ with samples only) on the channel its note went to: at the row playing while the song plays (QUANT applies), else at the cursor; never over a cell with a note, instrument or volume (a key tapped within one row goes one row on while the song plays); ignored once a newer note went to that channel"><input type="checkbox" id="lv-recoff" style="margin:0" onchange="try{localStorage.recoff=this.checked?'1':''}catch(e){}">REC OFF</label><span class="btn sm" id="lv-undo" onclick="patUndo(false)" title="undo the last pattern edit (Ctrl+Z)" role="button" aria-label="undo">↶</span><span class="btn sm" id="lv-redo" onclick="patUndo(true)" title="redo (Ctrl+Y)" role="button" aria-label="redo">↷</span>
         <span class="k" style="margin-left:8px">INS</span><select id="lv-ins" style="font:10px var(--mono);padding:1px 3px;max-width:190px" title="the instrument the piano keys play (preview) and enter (edit mode): Z to M and Q to U, two octaves from OCT; Ctrl+Up / Ctrl+Down step through it"></select><span class="k">OCT</span><input id="lv-oct" type="number" min="0" max="8" value="5" style="width:36px;font:10px var(--mono);padding:1px 3px">
         <span class="btn sm" id="roll-btn" onclick="rollToggle()" title="ROLL: the cursor's channel as a piano roll over the pattern's rows (the other channels' notes as ghosts, a lane for the volume column); a view of the same cells, edited the same way. OpenMPT has no piano roll: this one is VultureTracker's own">ROLL</span><span class="btn sm" onclick="materializePattern()" title="Rewrite this pattern as explicit literal cells; undo restores its original notation">MAKE EDITABLE</span><span class="btn sm" onclick="patSplit()" title="SPLIT HERE (OpenMPT's Split Pattern): the rows from the cursor's on become a new pattern (this one's name and _2), played after every order that plays this one; sections around those orders take it in, jumps (Bxx) follow. One undo step">SPLIT HERE</span> <label style="font:9.5px var(--mono)" title="notes struck together go in as one chord, lowest first, across channels from the cursor: MIDI notes and the computer's piano keys each within 60 ms of the one before; Shift held (OpenMPT's chord modifier) gathers any keys into one chord, written when Shift is let go"><input id="midi-chord" type="checkbox" checked> CHORD</label> <span class="btn sm" id="midi-on" style="margin-left:8px" onclick="midiToggle()" title="MIDI input (Web MIDI): a keyboard's notes preview like the piano keys and, in edit mode, enter notes at the cursor. The first time, the window asks whether the page may use MIDI devices">MIDI</span><label style="font:9.5px var(--mono);color:var(--dim)" title="the key's velocity sets the note's volume column (v01-v64, on OpenMPT's curve: velocity squared, 64 gives v17) and the preview's loudness"><input type="checkbox" id="midi-vel" onchange="midiVel(this.checked)"> VEL→VOL</label><span class="btn sm" id="lv-metro" style="margin-left:8px" onclick="setMetro(!METRO)" title="metronome: a click on every beat while the live engine plays, higher on each bar (the song's row highlight: rows per beat and per bar)">METRO</span><canvas id="lv-scope" width="150" height="26" style="width:150px;height:26px;background:#0b0e0f;margin-left:6px" title="oscilloscope: the live engine's output"></canvas><span class="mono" id="midi-status" style="font-size:9.5px;color:var(--dim);max-width:220px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></span>
@@ -822,7 +822,7 @@ option.hascand{color:var(--acc);font-weight:700}
 <div class="modal" id="keysmodal" onclick="toggle('keys',false)"><div class="box" style="width:520px">
   <div style="display:flex;align-items:center;margin-bottom:10px"><span class="k" style="color:var(--acc);flex:1">KEYBOARD</span><button type="button" class="btn" onclick="guide()" title="the user guide, at the part on this tab">GUIDE <span class="kbd">F1</span></button></div>
   <div class="row"><span>1–9, 0</span><span>pick candidate 1–10</span></div><div class="row"><span>↑ ↓</span><span>previous / next candidate</span></div>
-  <div class="row"><span>space</span><span>play / pause the loop</span></div><div class="row"><span>progress bar</span><span>click or drag to seek</span></div><div class="row"><span>SPEED</span><span>playback at 100 to 20 % (type… 10 to 200 %), the pitch kept</span></div><div class="row"><span>solo / mute while playing</span><span>the new render starts a second before the click</span></div><div class="row"><span>M / S</span><span>in mix / the sample alone (its WAV, not in the song)</span></div><div class="row"><span>SOLO IN SONG</span><span>mute every channel that never plays this slot</span></div><div class="row"><span>MATCH LEVEL</span><span>each candidate as loud as the current sample (playback only; alone, 12 dB down)</span></div><div class="row"><span>N</span><span>drop a note at the playhead</span></div><div class="row"><span>a fader's number</span><span>click to type it · Enter applies · Esc cancels</span></div><div class="row"><span>loop strip</span><span>drag above the progress bar to loop a span; click to clear</span></div><div class="row"><span>F5, F6, F7, F8, Esc</span><span>live (OpenMPT's keys): play / pause, the song from its start, the pattern looped from its start, pause, stop · Ctrl+F6 the song from the cursor, Ctrl+F7 the pattern from the cursor</span></div><div class="row"><span>Pattern tab: arrows, Page Up/Down</span><span>move the cursor (a click sets it, a double-click plays from there)</span></div><div class="row"><span>Pattern tab: Z–M, Q–U</span><span>preview the instrument, two octaves from OCT</span></div><div class="row"><span>Pattern tab: Ctrl+Space</span><span>edit mode: notes (1 off, ` fade, \ cut), digits, letters; Del or . clears, Insert / Backspace shift the channel</span></div><div class="row"><span>Pattern tab: Ctrl+Z, Ctrl+Y</span><span>undo, redo a pattern edit</span></div><div class="row"><span>Pattern tab: Enter, Space</span><span>copy the cursor's field, paste it (edit mode) and step on</span></div><div class="row"><span>Pattern tab: drag, Shift+arrows, Ctrl+5 / L</span><span>select (the pattern, the channel)</span></div><div class="row"><span>Pattern tab: Ctrl+C X V, Ctrl+Shift+V, Ctrl+Alt+V, Shift+V</span><span>copy, cut, paste, mix-paste, push-forward paste, flood (outside the note column) · Delete clears the selection</span></div><div class="row"><span>Pattern tab: Ctrl+Q / Ctrl+A (+Shift)</span><span>transpose a semitone (an octave) up / down · Ctrl+Up/Down the INS instrument · Ctrl+I set it on the selection · Ctrl+J / Ctrl+K interpolate volume / effect · Alt+E / Alt+D grow, shrink the selection</span></div><div class="row"><span>Pattern tab: Ctrl+F, F3</span><span>find and replace, find the next</span></div><div class="row"><span>SPECTRUM tab</span><span>the spectrogram of what plays; click or drag to seek · REFERENCE: REF or DELTA against another recording</span></div>
+  <div class="row"><span>space</span><span>play / pause the loop</span></div><div class="row"><span>progress bar</span><span>click or drag to seek</span></div><div class="row"><span>SPEED</span><span>playback at 100 to 20 % (type… 10 to 200 %), the pitch kept</span></div><div class="row"><span>solo / mute while playing</span><span>the new render starts a second before the click</span></div><div class="row"><span>M / S</span><span>in mix / the sample alone (its WAV, not in the song)</span></div><div class="row"><span>SOLO IN SONG</span><span>mute every channel that never plays this slot</span></div><div class="row"><span>MATCH LEVEL</span><span>each candidate as loud as the current sample (playback only; alone, 12 dB down)</span></div><div class="row"><span>N</span><span>drop a note at the playhead</span></div><div class="row"><span>a fader's number</span><span>click to type it · Enter applies · Esc cancels</span></div><div class="row"><span>loop strip</span><span>drag above the progress bar to loop a span; click to clear</span></div><div class="row"><span>F5, F6, F7, F8, Esc</span><span>live (OpenMPT's keys): play / pause, the song from its start, the pattern looped from its start, pause, stop · Ctrl+F6 the song from the cursor, Ctrl+F7 the pattern from the cursor</span></div><div class="row"><span>Pattern tab: arrows, Page Up/Down</span><span>move the cursor (a click sets it, a double-click plays from there)</span></div><div class="row"><span>Pattern tab: Z–M, Q–U</span><span>preview the instrument, two octaves from OCT</span></div><div class="row"><span>Pattern tab: Ctrl+Enter</span><span>play the row at the cursor alone, its notes ringing on, and go a row down (again, or held: the next rows) · F5 plays on from there, F8 or Esc silences it</span></div><div class="row"><span>Pattern tab: Ctrl+Space</span><span>edit mode: notes (1 off, ` fade, \ cut), digits, letters; Del or . clears, Insert / Backspace shift the channel</span></div><div class="row"><span>Pattern tab: Ctrl+Z, Ctrl+Y</span><span>undo, redo a pattern edit</span></div><div class="row"><span>Pattern tab: Enter, Space</span><span>copy the cursor's field, paste it (edit mode) and step on</span></div><div class="row"><span>Pattern tab: drag, Shift+arrows, Ctrl+5 / L</span><span>select (the pattern, the channel)</span></div><div class="row"><span>Pattern tab: Ctrl+C X V, Ctrl+Shift+V, Ctrl+Alt+V, Shift+V</span><span>copy, cut, paste, mix-paste, push-forward paste, flood (outside the note column) · Delete clears the selection</span></div><div class="row"><span>Pattern tab: Ctrl+Q / Ctrl+A (+Shift)</span><span>transpose a semitone (an octave) up / down · Ctrl+Up/Down the INS instrument · Ctrl+I set it on the selection · Ctrl+J / Ctrl+K interpolate volume / effect · Alt+E / Alt+D grow, shrink the selection</span></div><div class="row"><span>Pattern tab: Ctrl+F, F3</span><span>find and replace, find the next</span></div><div class="row"><span>SPECTRUM tab</span><span>the spectrogram of what plays; click or drag to seek · REFERENCE: REF or DELTA against another recording</span></div>
   <div class="row"><span>SONG</span><span>play the song itself (no candidate swapped, the faders applied)</span></div><div class="row"><span>X</span><span>reject the chosen candidate</span></div><div class="row"><span>U</span><span>use the chosen candidate for this slot (shows the diff first)</span></div>
   <div class="row"><span>Esc</span><span>close</span></div>
 </div></div>
@@ -1239,8 +1239,8 @@ function posAt(t){const f=S.song.facts,[a,b]=S.orders||[0,f.orders.length];
 function playPos(){if((LV.playing||pausedTransport?.engine==='live')&&LV.pos)return sourcePosition(LV.pos);if(audio.paused||solo||!isFinite(audio.duration)||!S||!S.song.facts)return null;return posAt(audio.currentTime)}
 let curSection=null;  // the cursor starts at the tryout section's first order, and moves there when the section changes
 function viewOrder(){const p=playPos();if(p&&!EDIT&&$('pat-follow').checked)return p.o;const s=JSON.stringify(S.orders);if(s!==curSection){curSection=s;CUR.o=S.orders?S.orders[0]:0;CUR.row=0}return CUR.o}
-function patOrder(oi){const orders=S?.song?.facts?.orders;if(!orders?.length)return;
-  oi=Math.max(0,Math.min(orders.length-1,oi));if(oi===PAT.order)return;
+function patOrder(oi,scrolled){const orders=S?.song?.facts?.orders;if(!orders?.length)return;
+  oi=Math.max(0,Math.min(orders.length-1,oi));if(oi===PAT.order)return;if(!scrolled)lvStepFrom(oi);
   $('pat-follow').checked=false;curSection=JSON.stringify(S.orders);SEL=null;
   setCursor(oi,0,CUR.ch,CUR.col);showPattern(oi);patScrollTo(patContinuous()?PAT_SONG.offsets[oi]||0:0);}
 let patWheelAt=-Infinity;
@@ -1251,7 +1251,7 @@ $('patscroll').addEventListener('wheel',e=>{const sc=$('patscroll');
   if(patContinuous())return;
   const down=e.deltaY>0;if(down?sc.scrollTop+sc.clientHeight<sc.scrollHeight-2:sc.scrollTop>2)return;
   const oi=PAT.order+(down?1:-1);if(oi<0||oi>=S.song.facts.orders.length)return;
-  e.preventDefault();if(performance.now()-patWheelAt<250)return;patWheelAt=performance.now();patOrder(oi);
+  e.preventDefault();if(performance.now()-patWheelAt<250)return;patWheelAt=performance.now();patOrder(oi,true);
 },{passive:false});
 // Only visible neighbouring patterns are projected into DOM. The existing #pat
 // remains the one editor, so clipboard, ownership and Undo keep their pattern context.
@@ -1546,10 +1546,10 @@ function renderScoreMarkers(){const host=$('pat');host.querySelectorAll('.score-
       button.dataset.role=p.releaseRow!=null?'release':'attack';
       button.title=p.releaseRow!=null?'Generated release: navigation only; select its source note to edit':'Exact score position in tracker rows; select to edit this note in TAB or ROLL';button.onclick=()=>selectScorePosition(p.id,p.releaseRow);line.append(button)}
     anchor.after(line)}}
-function followPlayhead(){let p=$('pat-follow').checked?playPos():null;if(p&&p.o!==PAT.order){if(!EDIT){showPattern(p.o);return}p=null}const r=p?p.row:-1;
+function followPlayhead(){let p=$('pat-follow').checked?playPos():null;if(p&&p.o!==PAT.order){if(!EDIT){showPattern(p.o);return}p=null}const s=LV.step,r=p?p.row:s?.sent&&s.o===PAT.order?s.row:-1;
   $('patrow').textContent=PAT.rows?(r>=0?`row ${rowNum(r)} / ${PAT.rows.length}`:`${PAT.rows.length} rows`):'';
   if(PAT.row===r)return;PAT.row=r;const el=$('pat');el.querySelectorAll('.pt.now').forEach(e=>e.classList.remove('now'));
-  if(r>=0){const e=el.querySelector(`.pt[data-r="${r}"]`),sc=$('patscroll');if(!e)return;e.classList.add('now');const top=patRowTop(e);if(top<sc.scrollTop+28||top+e.offsetHeight>sc.scrollTop+sc.clientHeight)patScrollTo(top-sc.clientHeight/3)}}
+  if(r>=0){const e=el.querySelector(`.pt[data-r="${r}"]`),sc=$('patscroll');if(!e)return;e.classList.add('now');if(!p)return;const top=patRowTop(e);if(top<sc.scrollTop+28||top+e.offsetHeight>sc.scrollTop+sc.clientHeight)patScrollTo(top-sc.clientHeight/3)}}
 function drag(e,v,sign,min,max){e.preventDefault();const x0=e.clientX,w0=parseInt(getComputedStyle(document.documentElement).getPropertyValue(v));
   const mv=ev=>document.documentElement.style.setProperty(v,Math.max(min,Math.min(max,w0+sign*(ev.clientX-x0)/zf()))+'px'),up=()=>{removeEventListener('mousemove',mv);removeEventListener('mouseup',up);document.body.style.cursor='';if(PAT.order>=0)renderPat()};
   addEventListener('mousemove',mv);addEventListener('mouseup',up);document.body.style.cursor='col-resize'}
@@ -1669,7 +1669,7 @@ async function lvLoad(keep){const key=lvKey(),id=LV.loadId=(LV.loadId||0)+1,r=aw
   if(!r.ok){const error=await r.json();
     // The song changed while the server prepared this load (back-to-back edits): a newer load follows, so say nothing;
     // the next revision's refresh reloads, and one retry covers a change that leaves the key as it is.
-    if(/Playback inputs changed during preparation/.test(error.error||'')){setTimeout(()=>{if(id===LV.loadId&&!LV.loading){LV.loading=true;lvLoad(keep).finally(()=>{LV.loading=false})}},300);return}
+    if(/Playback inputs changed during preparation/.test(error.error||'')){setTimeout(()=>{if(id===LV.loadId&&!LV.loading)LV.loading=lvLoad(keep).finally(()=>{LV.loading=false})},300);return}
     if(id===LV.loadId&&key===lvKey()){LV.err='compile failed: '+(error.error||r.status);renderLiveBar()}return}
   const bundle=await r.json();if(id!==LV.loadId||key!==lvKey())return;
   if(bundle.song!==S.song.path||!bundle.revision?.startsWith(S.version.hash)||bundle.sample_rate!==LV.ctx.sampleRate)return;
@@ -1689,8 +1689,8 @@ async function lvLoad(keep){const key=lvKey(),id=LV.loadId=(LV.loadId||0)+1,r=aw
   try{await new Promise((ok,fail)=>{LV.loads[id]={ok,fail};LV.node.port.postMessage({type:'load',bytes,plan:bundle.plan,gain:bundle.gain,revision:bundle.revision,keep,id,...(target?{order:target.order,row:target.row}:{})},[bytes])})}
   catch(e){if(id===LV.loadId){LV.key='failed '+key;LV.err='the module did not load: '+(e.message||e);renderLiveBar()}return}
   if(id===LV.loadId){LV.err=null;LV.broken=false;const synced=lvSync();if(synced!==false&&resume&&target)LV.node.port.postMessage({type:'play',order:target.order,row:target.row})}}
-function lvMsg(m){if(m.type==='pos'){LV.pos=m;LV.playing=m.playing;LV.oi=S?.song?.facts?(sourcePosition(m)?.o??-1):-1;
-    if($('t-pattern').classList.contains('on'))document.querySelectorAll('.lvu').forEach(e=>{const v=m.playing?m.vu[+e.id.slice(3)]||0:0;e.style.width=Math.min(100,v*100)+'%'})}
+function lvMsg(m){if(m.type==='pos'){LV.pos=m;LV.playing=m.playing&&!LV.step;LV.oi=S?.song?.facts?(sourcePosition(m)?.o??-1):-1;
+    if($('t-pattern').classList.contains('on'))document.querySelectorAll('.lvu').forEach(e=>{const v=m.vu[+e.id.slice(3)]||0;e.style.width=Math.min(100,v*100)+'%'})}
   else if(m.type==='practice'&&REHEARSAL.active){REHEARSAL.percent=m.percent;REHEARSAL.pass=m.pass;LV.sent.tempo=m.percent/100;setSpeed(m.percent/100,true);
     $('rehearsal-status').textContent=`Practice pass ${m.pass} · ${m.percent}% · ${REHEARSAL.description} · written tempo unchanged`}
   else if(m.type==='practice-ended'&&REHEARSAL.active){REHEARSAL.active=false;LV.playing=false;pausedTransport=null;
@@ -1705,7 +1705,7 @@ function lvMsg(m){if(m.type==='pos'){LV.pos=m;LV.playing=m.playing;LV.oi=S?.song
 // what the engine should be doing, sent only when it changes: mutes (solo = every other channel), the loop, the speed; a changed song or mix swaps the song in
 function lvSync(){if(!LV.node||!S||!S.song.facts){renderLiveBar();return}const f=S.song.facts,P=LV.node.port;
   if(REHEARSAL.song!==S.song.path)rehearsalControls();
-  if(LV.key&&LV.key!==lvKey()&&LV.key!=='failed '+lvKey()&&!LV.loading){LV.loading=true;lvLoad(true).finally(()=>{LV.loading=false})}
+  if(LV.key&&LV.key!==lvKey()&&LV.key!=='failed '+lvKey()&&!LV.loading)LV.loading=lvLoad(true).finally(()=>{LV.loading=false});
   f.channels.forEach((_,c)=>{const on=!rehearsalAudible(c);if(LV.sent['m'+c]!==on){LV.sent['m'+c]=on;P.postMessage({type:'mute',ch:c,on})}});
   const o=f.orders[CUR.o];let L,valid=true;
   if(REHEARSAL.active){
@@ -1723,7 +1723,7 @@ function lvSync(){if(!LV.node||!S||!S.song.facts){renderLiveBar();return}const f
   if(LV.sent.tempo!==speed){LV.sent.tempo=speed;P.postMessage({type:'tempo',factor:speed})}
   const hl=f.highlight||[4,16],points=REHEARSAL.active?REHEARSAL.span.points:null,ms=JSON.stringify([METRO,hl,points]);if(LV.sent.metro!==ms){LV.sent.metro=ms;P.postMessage({type:'metro',on:METRO,beat:hl[0],bar:hl[1],...(points?{points}:{})})}
   renderLiveBar();return valid}
-async function lvPlay(oi,row,whole=false){pausedTransport=null;const epoch=++playEpoch;try{await lvStart()}catch(e){return}if(epoch!==playEpoch)return;const o=S.song.facts.orders[oi];if(!o)return;
+async function lvPlay(oi,row,whole=false){pausedTransport=LV.step=null;const epoch=++playEpoch;try{await lvStart()}catch(e){return}if(epoch!==playEpoch)return;const o=S.song.facts.orders[oi];if(!o)return;
   let target;try{target=playbackOrders()&&whole?{order:0,row:0}:sourceVisit(oi,Array.isArray(row)?row:Math.min(row,o.rows-1));
     if(playbackOrders()&&S.playback_selection_error)throw new Error(S.playback_selection_error+'; choose a valid playback range');
     if(playbackOrders()&&lvPatLoop)patternPlaybackLoop(oi);
@@ -1733,12 +1733,32 @@ async function lvPlay(oi,row,whole=false){pausedTransport=null;const epoch=++pla
   audio.pause();LV.ctx.resume();LV.err=null;if(lvSync()===false)return;
   LV.node.port.postMessage({type:'play',order:target.order,row:target.row});LV.playing=true;renderLiveBar()}
 function lvPlayCursor(){if(LV.playing)return lvStop();lvPatLoop=false;lvPlay(CUR.o,CUR.score?.row??CUR.row)}
+// Ctrl+Enter, OpenMPT's Play Row (CViewPattern::PatternStep): the row at the cursor plays once, on top of what sounds, its
+// notes ring on and the cursor goes a row down. A playing song becomes that one row: the row playing where the view
+// follows the song, else the cursor's. LV.step is the row, marked once it is `sent`: from then on F5 plays on after it
+function lvStep(){const f=S.song.facts;if(f.native_score){LV.err='▶ ROW plays tracker songs; this one plays from its TAB score';renderLiveBar();return}
+  const p=playPos(),follow=$('pat-follow').checked,{o,row}=p&&follow&&!EDIT&&(!pausedTransport||CUR.o!==PAT.order)?p:CUR;
+  LV.playing=lvPatLoop=false;pausedTransport=null;LV.step={o,row};
+  lvStepSend(o,row);  // before the cursor moves: drawing a big pattern takes some 50 ms
+  CUR.o=o;CUR.row=row;if(PAT.order!==o)showPattern(o);
+  withSel(false,()=>patMove(1,true));$('pat-follow').checked=follow}  // patMove lets go of the playback when it changes the pattern
+async function lvStepSend(o,row){const epoch=++playEpoch;if(!LV.key||LV.broken)try{await lvStart()}catch(e){return}
+  audio.pause();LV.ctx.resume();LV.err=null;
+  if(EDQ.n){await EDQ.chain;await refresh()}  // an edit just made is heard in its row
+  for(let i=0;i<2;i++){lvSync();if(LV.loading)await LV.loading}  // twice: the load under way may be of the song before the edit
+  const to=S.song?.facts?.orders[o];
+  if(epoch===playEpoch&&to){LV.node.port.postMessage({type:'step',order:to.order,row:Math.min(row,to.rows-1)});LV.step.sent=true}}
+// another song position chosen after a step: what rings ends, and the next step or F5 starts there (OpenMPT's order list)
+function lvStepFrom(o){if(!LV.step)return;playEpoch++;LV.step={o,row:0};LV.node?.port.postMessage({type:'stop'})}
 // F5, OpenMPT's Play/Pause (CModDoc::OnPlayerPlay): pauses what the live engine plays; resumes a pause with the pattern
-// loop off, as OpenMPT turns it off; otherwise plays the song from its start, where OpenMPT's Stop leaves the position
-function lvPlayPause(){if(LV.playing)return agCue({action:'pause'});lvPatLoop=false;
-  if(pausedTransport&&pausedTransport.engine==='live')agCue({action:'resume'},S.song.path).catch(e=>{LV.err=String(e);renderLiveBar()});else lvPlay(0,0,true)}
+// loop off, as OpenMPT turns it off; after a step goes on with what rings; otherwise plays the song from its start, where
+// OpenMPT's Stop leaves the position
+function lvPlayPause(){if(LV.playing)return agCue({action:'pause'});lvPatLoop=false;const s=LV.step;
+  if(s?.sent){playEpoch++;LV.step=null;pausedTransport={engine:'live'}}
+  if(pausedTransport&&pausedTransport.engine==='live')agCue({action:'resume'},S.song.path).catch(e=>{LV.err=String(e);renderLiveBar()});
+  else lvPlay(s?s.o:0,s?s.row:0,!s)}
 function lvLoopPattern(){lvPatLoop=!(lvPatLoop&&LV.playing);if(lvPatLoop)lvPlay(CUR.o,CUR.row);else lvStop()}
-function lvStop(){if(REHEARSAL.active)$('rehearsal-status').textContent='Practice stopped · written tempo unchanged';REHEARSAL.active=false;pausedTransport=null;playEpoch++;LV.held={};if(PK.srcs.size)pkStop();if(LV.node)LV.node.port.postMessage({type:'stop'});if(LV.playing&&LV.pos&&LV.oi>=0){CUR.o=LV.oi;CUR.row=liveSourceRow()}LV.playing=false;lvPatLoop=false;if(LV.node)lvSync();renderLiveBar();
+function lvStop(){if(REHEARSAL.active)$('rehearsal-status').textContent='Practice stopped · written tempo unchanged';REHEARSAL.active=false;pausedTransport=LV.step=null;playEpoch++;LV.held={};if(PK.srcs.size)pkStop();if(LV.node)LV.node.port.postMessage({type:'stop'});if(LV.playing&&LV.pos&&LV.oi>=0){CUR.o=LV.oi;CUR.row=liveSourceRow()}LV.playing=false;lvPatLoop=false;if(LV.node)lvSync();renderLiveBar();
   followScorePlayhead()}  // the TAB stops refusing edits at once, not on the next 100 ms tick
 function lvSetLatency(v){lvLatency=v;try{localStorage.lvlatency=v}catch(e){}if(PK.ctx){pkStop();PK.ctx.close();PK.ctx=FA.node=null}if(LV.ctx){lvStop();LV.ctx.close();Object.assign(LV,{ctx:null,node:null,ready:null,key:'',pos:null,oi:-1,sent:{}})}renderLiveBar()}
 function renderLiveBar(){if(!S||!S.song||!S.song.facts)return;const f=S.song.facts,ins=f.instruments&&f.instruments.length?f.instruments.map((n,i)=>[i,`${pad(i+1)} ${n}`]):f.samples.map((s,i)=>[i,`${pad(s.num)} ${s.name}`]);
@@ -2370,6 +2390,7 @@ async function agCue(c,song){if(c.action==='stop'){audio.pause();lvStop();return
     playEpoch++;
     if(LV.playing){pausedTransport={engine:'live'};LV.node.port.postMessage({type:'stop',pause:true});LV.playing=false;renderLiveBar()}
     else if(!audio.paused){pausedTransport={engine:'rendered',src:audio.src};audio.pause()}
+    else if(LV.step&&LV.node)LV.node.port.postMessage({type:'stop',pause:true});
     return}
   if(c.action==='resume'){
     const p=pausedTransport;if(!p)throw new Error('No paused playback to resume');
@@ -2422,7 +2443,7 @@ function ordNew(){const o=ordList(),origins=o.map((_,i)=>i),at=ORD_SEL<0?o.lengt
   songEdit([{op:'pattern_new',name,rows:Math.max(1,Math.min(200,+$('song-rows').value||64))},{op:'orders',orders:o,origins}])}
 function ordClone(){const o=ordList(),src=o[ORD_SEL];if(ORD_SEL<0||isMark(src))return;const name=uniqueName(src+'b');o[ORD_SEL]=name;
   songEdit([{op:'pattern_clone',src,name},{op:'orders',orders:o,origins:o.map((_,i)=>i)}])}
-function ordEdit(){const o=ordList();if(ORD_SEL<0||isMark(o[ORD_SEL]))return;const fi=o.slice(0,ORD_SEL).filter(x=>!isMark(x)).length;SEL=null;CUR.o=fi;CUR.row=0;tab('pattern');showPattern(fi)}
+function ordEdit(){const o=ordList();if(ORD_SEL<0||isMark(o[ORD_SEL]))return;const fi=o.slice(0,ORD_SEL).filter(x=>!isMark(x)).length;SEL=null;lvStepFrom(fi);CUR.o=fi;CUR.row=0;tab('pattern');showPattern(fi)}
 // a destructive button asks once: the first click arms it for three seconds
 function twice(el,fn){if(el.dataset.armed){delete el.dataset.armed;el.textContent=el.dataset.label;fn();return}el.dataset.armed=1;el.dataset.label=el.textContent;el.textContent='SURE?';
   setTimeout(()=>{if(el.dataset.armed){delete el.dataset.armed;el.textContent=el.dataset.label}},3000)}
@@ -2708,8 +2729,8 @@ async function replaceAll(){const sp=findSpec(),f=S.song.facts,song=$('f-scope')
   if(!groups.length)return selInfo('nothing to replace');renderPat();selInfo(`replaced ${total} cell${total>1?'s':''} in ${groups.length} pattern${groups.length>1?'s':''} (one undo step)`);
   editPost({patterns:groups})}
 // Pattern tab keys (a capture listener, before the app's own), OpenMPT's defaults: F5-F8 and Esc the transport (every
-// tab), Ctrl+Space edit mode, Enter / Space cursor copy and paste, arrows / Tab / Page Up/Down / Home / End move the
-// cursor, Ctrl+Z / Ctrl+Y undo and redo; the piano keys preview (or, in edit mode, enter notes)
+// tab), Ctrl+Enter play row, Ctrl+Space edit mode, Enter / Space cursor copy and paste, arrows / Tab / Page Up/Down /
+// Home / End move the cursor, Ctrl+Z / Ctrl+Y undo and redo; the piano keys preview (or, in edit mode, enter notes)
 document.addEventListener('keydown',e=>{if(e.key==='F1'&&!e.ctrlKey&&!e.altKey&&!e.shiftKey&&!e.metaKey){e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)guide();return}
   if($('guide').open){e.stopImmediatePropagation();return}
   if($('score-print-dialog').open)return;if(/^F[5-8]$/.test(e.key)&&S&&S.song&&S.song.facts){e.preventDefault();e.stopImmediatePropagation();if(document.querySelector('.modal.on'))return;
@@ -2717,9 +2738,9 @@ document.addEventListener('keydown',e=>{if(e.key==='F1'&&!e.ctrlKey&&!e.altKey&&
     // cursor), F7 the pattern looped from its start (Ctrl: from the cursor), F8 pause; Esc (below) stops
     if(e.altKey||e.shiftKey||e.metaKey||e.ctrlKey&&e.key!=='F6'&&e.key!=='F7')return;  // OpenMPT binds no other modifier
     if(e.key==='F5')lvPlayPause();else if(e.key==='F6'){lvPatLoop=false;lvPlay(e.ctrlKey?CUR.o:0,e.ctrlKey?(CUR.score?.row??CUR.row):0,!e.ctrlKey)}
-    else if(e.key==='F7'){lvPatLoop=true;lvPlay(CUR.o,e.ctrlKey?(CUR.score?.row??CUR.row):0)}else if(LV.playing)agCue({action:'pause'});return}
+    else if(e.key==='F7'){lvPatLoop=true;lvPlay(CUR.o,e.ctrlKey?(CUR.score?.row??CUR.row):0)}else if(LV.playing||LV.step)agCue({action:'pause'});return}
   if(e.key==='Escape'&&S&&S.song&&!e.ctrlKey&&!e.altKey&&!e.shiftKey&&!/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)&&!document.querySelector('.modal.on')
-    &&!($('t-smp').classList.contains('on')&&W.sel)&&(LV.playing||!audio.paused)){audio.pause();lvStop()}  // OpenMPT's Stop (a pause stays one)
+    &&!($('t-smp').classList.contains('on')&&W.sel)&&(LV.playing||LV.step||!audio.paused)){audio.pause();lvStop()}  // OpenMPT's Stop (a pause stays one)
   if($('t-smp').classList.contains('on')&&!/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)&&!document.querySelector('.modal.on')){const k=e.key.toLowerCase();
     if((e.ctrlKey||e.metaKey)&&(k==='z'||k==='y')){e.preventDefault();e.stopImmediatePropagation();patUndo(k==='y'||e.shiftKey);return}
     if(e.key==='Escape'&&W.sel){W.sel=null;drawWave();renderSmpInfo();return}
@@ -2737,7 +2758,9 @@ document.addEventListener('keydown',e=>{if(e.key==='F1'&&!e.ctrlKey&&!e.altKey&&
     else if(k==='c')selCopy(false);else if(k==='x')selCopy(true);else if(k==='v'||e.code==='KeyV'&&e.altKey)return pasteKey(e);else if(k==='5')selectAll(false);else if(k==='l')selectAll(true);
     else if(k==='q')selTranspose(e.shiftKey?12:1);else if(k==='a')selTranspose(e.shiftKey?-12:-1);  // OpenMPT's keys from here on
     else if(e.key==='ArrowUp'||e.key==='ArrowDown')stepIns(e.key==='ArrowUp'?-1:1);else if(k==='i')selSetIns();
-    else if(k==='j'||k==='k')selInterpolate(k==='j'?2:3);else if(k===' ')setEdit(!EDIT);else if(k==='f')toggleFind(true);else done=false}
+    else if(k==='j'||k==='k')selInterpolate(k==='j'?2:3);else if(k===' ')setEdit(!EDIT);else if(k==='f')toggleFind(true);
+    // held, a repeat that had to wait for the drawing is dropped, or the steps would run on once the key is up
+    else if(e.key==='Enter'&&!e.shiftKey&&!e.altKey){if(!e.repeat||performance.now()-e.timeStamp<100)lvStep()}else done=false}
   else if(e.key==='F3')findNext();
   else if(e.shiftKey&&k==='v'&&CUR.col>0&&!e.altKey)selPaste(false,true);  // OpenMPT's Paste Flood; in the note column Shift+V is a chord note
   else if(e.key==='Enter'&&!e.shiftKey&&!e.altKey)cursorCopy();else if(e.key===' '&&!e.shiftKey&&!e.altKey){if(EDIT)cursorPaste()}  // OpenMPT's Cursor Copy, Cursor Paste
@@ -2854,7 +2877,7 @@ const SND={};
 function soundingAt(p){if(!p||EDQ.n||stateRefreshing)return null;const suffix=p.playId?'?'+new URLSearchParams({play_id:p.playId,revision:p.revision}):'',key=`${S.song.path}|${S.version.hash}|${p.o}|${suffix}`;if(SND[key]===undefined){SND[key]=null;fetch('/api/sounding/'+p.o+suffix).then(r=>r.json()).then(j=>{SND[key]=j.rows||null})}const t=SND[key];return t?t[Math.min(p.playRow??p.row,t.length-1)]:null}
 function renderLive(){const f=S&&S.song&&S.song.facts;if(!f){put('live','');return}const p=(LV.playing||playbackOrders()&&pausedTransport?.engine==='live')&&LV.oi>=0?playPos():(solo||!isFinite(audio.duration))?null:posAt(audio.currentTime),rows=soundingAt(p);
   put('live',rows?rows.map(([c,s,h])=>`<span class="chipc ${S.solo===c?'on':''} ${audible(c)?'':'off'}" onclick="soloCh(${c})" title="channel ${pad(c+1)} ${esc(f.channels[c])} · slot ${s?pad(s)+' '+esc(sName(s)):'?'}${h?' · a looped tone':''} · click to solo this channel (playback rewinds a second when the soloed render lands), again to unsolo">${esc(f.channels[c].toUpperCase())} ${s?pad(s):'??'}${h?'~':''}</span>`).join(''):'')}
-audio.addEventListener('play',()=>{if(playbackOrders()&&S.playback_selection_error){audio.pause();LV.err=S.playback_selection_error+'; choose a valid playback range';renderLiveBar();return}if(LV.playing)lvStop();const L=loopSpan();if(L&&(audio.currentTime<L[0]||audio.currentTime>=L[1]))audio.currentTime=L[0];render()});audio.addEventListener('pause',render);
+audio.addEventListener('play',()=>{if(playbackOrders()&&S.playback_selection_error){audio.pause();LV.err=S.playback_selection_error+'; choose a valid playback range';renderLiveBar();return}if(LV.playing||LV.step)lvStop();const L=loopSpan();if(L&&(audio.currentTime<L[0]||audio.currentTime>=L[1]))audio.currentTime=L[0];render()});audio.addEventListener('pause',render);
 setInterval(()=>{const d=audio.duration||0,t=audio.currentTime||0;$('progfill').style.width=$('proghead').style.left=d?(100*t/d)+'%':'0';$('pos').textContent=d?`${fmtT(t)} / ${fmtT(d)}`:'';$('playbtn').textContent=audio.paused&&!LV.playing?'▶':'❚❚';
   loopTick();renderLive();if(SCORE.editor&&$('t-tab').classList.contains('on'))followScorePlayhead();if(S&&S.song&&S.song.facts&&PAT.order>=0&&$('t-pattern').classList.contains('on'))followPlayhead();
   if($('t-spectrum').classList.contains('on'))$('spechead').style.left=d?(100*t/d)+'%':'0'},100);

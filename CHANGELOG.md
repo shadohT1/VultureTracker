@@ -9,6 +9,9 @@ What changed in each VultureTracker release (the GitHub release notes, without t
   recipes, transcription). Until now it was only on GitHub.
 - Agents can read a pattern without its empty cells (`read_pattern` with `filled`): 3 to 7 times shorter on the demo songs,
   up to 16 times on sparser ones. Tracker songs only.
+- Ctrl+Enter in the Pattern tab, or ▶ ROW, plays the cursor's row alone and moves the cursor one row down, as in OpenMPT.
+  Press it again or hold it to step through the song; the notes ring on from row to row, and F5 plays on from there.
+  Not for songs that play from a TAB score.
 - Opening a song on a network share whose PC is off no longer freezes the app. Windows can look for the file for several
   seconds; the rest keeps running meanwhile, and Cancel or Esc in the "Opening…" window ends the wait.
 

@@ -133,8 +133,10 @@ What shipped in 1.12.0 (the full list is in [CHANGELOG.md](../CHANGELOG.md)):
 
 **On `main` since then, not released** (`## Unreleased` in the changelog): opening a song on a PC that is off no longer
 freezes the app; F1 shows GUIDE.md at the shown tab's part (`GUIDE_AT` in `gui.html` names the headings, `test_docs` checks
-them), and the exe, the pip package and the zip hold it; `read_pattern` takes `filled`; and Dettato's licence files, which
-the 1.12.0 source lacks.
+them), and the exe, the pip package and the zip hold it; `read_pattern` takes `filled`; Ctrl+Enter plays one row at a time
+as OpenMPT does (`lvStep` in `gui.html`, `Song.step`, `playOn` and `takeOver` in `web/engine-core.js`) with OpenMPT's own
+code for it, the `vt_step` part of `tools/native-score-engine.patch`: `web/libopenmpt.wasm` was rebuilt for it, the Windows
+DLL was not, since nothing calls it there; and Dettato's licence files, which the 1.12.0 source lacks.
 
 **After a change to the page:** `python tools/window_check.py` opens the app's own window hidden and muted, in about five
 seconds, and checks F1 on every tab, or runs the steps it is given (`--help`). The browser tests do not use that window.

@@ -235,7 +235,9 @@ effect letter and effect parameter columns) and the LIVE transport: libopenmpt c
 own audio thread, the whole song as it is now with the unwritten mix. ▶ FROM CURSOR (Ctrl+F6; a second click on the button stops,
 and the cursor stays where it stopped; a double-click on a row plays from there), ▶ SONG from the start (F6), ↻ PATTERN
 loops the pattern at the cursor from its row (Ctrl+F7; F7 from the pattern's first row), ■ (Esc) stops; F5 plays and
-pauses, F8 pauses (OpenMPT's keys: Following OpenMPT, below). The view follows what plays, the channel headers show each
+pauses, F8 pauses (OpenMPT's keys: Following OpenMPT, below). ▶ ROW (Ctrl+Enter) plays only the cursor's row and moves
+the cursor one row down: press it again, or hold it, to step through the song while the notes ring on; F5 then goes on
+from there with them, and choosing another song position ends them. The view follows what plays, the channel headers show each
 channel's level, SOUNDING lists what sounds, NOTE… drops a note at the live position (N in the other tabs). Mutes and
 solo from the stems rail,
 the playback loop (LOOP FROM / TO) and SPEED act on it at once, without a render; a fader, the instrument panel or a
@@ -391,7 +393,13 @@ OpenMPT's tree view, but play each sound as they land on it, where OpenMPT plays
 Space here plays the song). The keys are OpenMPT's defaults (`DefaultKeyBindings.h`; its IT set changes only keys of
 note entry): F1 help (`kcHelp`; here this guide), F5 play/pause, F6 the song from its start, Ctrl+F6 from the cursor, F7 the pattern looped from its first
 row, Ctrl+F7 from the cursor, F8 pause, Esc stop (`Moddoc.cpp`: F5 after a stop plays from the song's start, after a
-pause resumes with the pattern loop off), Ctrl+Space edit mode, Enter and Space cursor copy and paste, Ctrl+5 select
+pause resumes with the pattern loop off), Ctrl+Enter play row (`kcPatternPlayRow`, `CViewPattern::PatternStep`, in the
+engine OpenMPT's own code: the row plays once on top of what sounds, marked as the one playing, its notes ring on with
+their vibrato and envelopes, through an edit too, the cursor goes a row down, and notes of the piano keys and those a New
+Note Action left ringing are released; pressed while the song plays, the song becomes that row; F5 goes on from it with
+what rings, after a pattern's last row at the same pattern's first; choosing another song position ends what rings, and
+the next row or F5 starts there), Ctrl+Space edit mode,
+Enter and Space cursor copy and paste, Ctrl+5 select
 the pattern, Ctrl+Q / Ctrl+A transpose (with Shift an octave), Ctrl+Up / Ctrl+Down the previous / next instrument
 (wrapping round), Ctrl+I the INS instrument on every selected cell with a note or an instrument
 (`SetSelectionInstrument`), Ctrl+J / Ctrl+K interpolate, Shift+V paste flood, Ctrl+Alt+V push-forward paste. Shift+V
@@ -411,7 +419,12 @@ FLOOD, PUSH and the interpolations work outside edit mode too (OpenMPT asks for 
 the INS box has no "No Instrument" entry for Ctrl+Up / Ctrl+Down to stop on, and Enter on a cell without an instrument
 leaves INS as it is; Space and note entry stop at the pattern's last row where OpenMPT's continuous scrolling carries
 the cursor into the next order's pattern; on the Samples tab Esc first clears the waveform selection; F5, F8 and the
-Ctrl variants drive the live engine, not the Tryout's rendered player (Esc stops both); VEL→VOL starts off (OpenMPT
+Ctrl variants drive the live engine, not the Tryout's rendered player (Esc stops both); after playing rows on into
+the next pattern, F5 goes on in that pattern, where OpenMPT goes back to the order it last played; the first row played
+after a stop, or at another song position, has the tempo and volumes the song has at that very row, where OpenMPT's has
+those of the song's or that position's start; an edit that adds or removes a channel, or cuts away the row played
+last, ends what rings after it, one that changes a sample's length or loop ends that sample's notes, and the echo or
+reverb of a mix plugin starts afresh with any edit; a song that plays from its TAB score cannot be played row by row; VEL→VOL starts off (OpenMPT
 records velocity by default). Any other difference from OpenMPT is a bug.
 
 **Conveniences.** F1 shows this guide over whatever is open, at the part on the tab you are on; *go to…* lists the other

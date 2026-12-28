@@ -182,6 +182,7 @@ function openmptEngine(M, memory, table) {
     // one loaded module; `bytes` a Uint8Array of the .it. Mixed like the app's renders: the 8-tap interpolation filter.
     constructor(bytes, plan = null, factor = 1) {
       this.outputGain = 1;
+      this.stepped = false;  // where it is and what sounds come from step(): no replay of the song gets there
       this.#factorQ = factorQ(factor);
       if (plan !== null) {
         scorePlan(plan); // Validate before JSON copying can turn non-finite authored fields into null.
@@ -206,6 +207,7 @@ function openmptEngine(M, memory, table) {
       const a = iface(this.ext, 'interactive', 16), b = iface(this.ext, 'interactive2', 6);
       this.fn = {tempoFactor: a[2], channelVolume: a[8], mute: a[10], muted: a[11], playNote: a[14], stopNote: a[15],
                  noteOff: b[0], noteFade: b[1], channelPan: b[2]};
+      [this.fn.step, this.fn.playOn, this.fn.takeOver] = iface(this.ext, 'vt_step', 3);
       if (!this.fn.tempoFactor(this.ext, 65536 / this.#factorQ)) throw new Error('Tempo factor initialization failed');
       M._openmpt_module_set_render_param(this.mod, 3, 8);  // OPENMPT_MODULE_RENDER_INTERPOLATIONFILTER_LENGTH
       M._openmpt_module_set_repeat_count(this.mod, this.score ? 0 : -1);
@@ -468,7 +470,22 @@ function openmptEngine(M, memory, table) {
       this.scoreEvents(); // Include frame-zero and exact-target events even for a zero-frame advance.
       return s.frame === frame;
     }
+    // OpenMPT's Play Row (CViewPattern::PatternStep): the row plays once, then the song waits there and its notes ring on.
+    // `fresh`: in silence, with the tempo and volumes the song has at that row; else on top of what sounds. 0: no such row
+    step(order, row, fresh) {
+      const ok = this.fn.step(this.ext, order, row, fresh ? 1 : 0);
+      if (ok) this.stepped = true;
+      return ok;
+    }
+    // on from the row after the step, with what rings (a song that was only stopped goes on where it was)
+    playOn() { return this.fn.playOn(this.ext) }
+    // goes on where `old`, this song before an edit, is and with what sounds there: OpenMPT edits the song that plays.
+    // 0: the edit added or removed a channel
+    takeOver(old) { return this.stepped = !!this.fn.takeOver(this.ext, old.ext) }
+    // the notes playNote() started end, as OpenMPT ends them at a step
+    fadeNotes() { for (let c = this.channels; c < 256; c++) { this.noteOff(c); this.fn.noteFade(this.ext, c) } }
     seek(order, row) {
+      this.stepped = false;
       this.clearCheckpoint();
       if (this.score) throw new Error('Native score seeking requires paired event replay');
       return M._openmpt_module_set_position_order_row(this.mod, order, row || 0);

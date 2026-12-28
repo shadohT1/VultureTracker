@@ -43,7 +43,7 @@
  
  	// Row swing factors for modern tempo mode
  	TempoSwing m_tempoSwing;
-@@ -1015,13 +1051,39 @@
+@@ -1015,13 +1051,40 @@
  	void SetEQGains(const uint32 *pGains, const uint32 *pFreqs, bool bReset = false) { m_EQ.SetEQGains(pGains, pFreqs, bReset, m_MixerSettings.gdwMixingFreq); } // 0=-12dB, 32=+12dB
  #endif // NO_EQ
  public:
@@ -72,6 +72,7 @@
 +	std::unique_ptr<VtCheckpoint> CaptureEventCheckpoint() const;
 +	bool RefreshEventCheckpoint(VtCheckpoint &checkpoint) const;
 +	bool RestoreEventCheckpoint(const VtCheckpoint &checkpoint);
++	bool TakeOverPlayback(const CSoundFile &from);
 +	bool BeginEventTail();
 +	uint32 PeekEventRandom() const { auto copy = AccessPRNG(); return copy(); }
 +	bool ProcessRow(bool *rowLoaded = nullptr);
@@ -99,10 +100,11 @@
  	const auto muteFlag = GetChannelMuteFlag();
  	for(CHANNELINDEX i = 0; i < m_PlayState.Chn.size(); i++)
  		m_PlayState.Chn[i].Reset(ModChannel::resetSetPosFull, *this, i, muteFlag);
-@@ -945,6 +949,10 @@
+@@ -945,6 +949,11 @@
  
  void CSoundFile::SetCurrentOrder(ORDERINDEX nOrder)
  {
++	m_PlayState.m_flags.reset(SONG_STEP | SONG_PAUSED | SONG_PATTERNLOOP); // A seek ends a played row's hold.
 +	m_vtTickPrepared = false;
 +	m_vtTailActive = false;
 +	m_vtScoreHeads = {};
@@ -110,7 +112,7 @@
  	while(nOrder < Order().size() && !Order().IsValidPat(nOrder))
  		nOrder++;
  	if(nOrder >= Order().size())
-@@ -952,6 +960,8 @@
+@@ -952,6 +961,8 @@
  
  	for(auto &chn : m_PlayState.Chn)
  	{
@@ -119,7 +121,7 @@
  		chn.nPeriod = 0;
  		chn.nNote = NOTE_NONE;
  		chn.nPortamentoDest = 0;
-@@ -1874,6 +1884,19 @@
+@@ -1874,6 +1885,19 @@
  // goes wrong.
  uint32 CSoundFile::GetTickDuration(PlayState &playState) const
  {
@@ -221,7 +223,7 @@
  	{
  		const auto [ignoreRow, patternTransition] = NextRow(m_PlayState, m_PlayState.m_flags[SONG_BREAKTOROW]);
  
-@@ -733,6 +791,7 @@
+@@ -733,13 +791,13 @@
  			m_PlayState.m_nTickCount = m_PlayState.m_nMusicSpeed;
  			continue;
  		}
@@ -229,7 +231,22 @@
  		break;
  	}
  	// Should we process tick0 effects?
-@@ -771,7 +830,8 @@
+ 	if (!m_PlayState.m_nMusicSpeed) m_PlayState.m_nMusicSpeed = 1;
+ 
+ 	//End of row? stop pattern step (aka "play row").
+-#ifdef MODPLUG_TRACKER
+ 	if (m_PlayState.m_nTickCount >= m_PlayState.TicksOnRow() - 1)
+ 	{
+ 		if(m_PlayState.m_flags[SONG_STEP])
+@@ -748,7 +806,6 @@
+ 			m_PlayState.m_flags.set(SONG_PAUSED);
+ 		}
+ 	}
+-#endif // MODPLUG_TRACKER
+ 
+ 	if (m_PlayState.m_nTickCount)
+ 	{
+@@ -771,7 +828,8 @@
  	}
  
  	// Update Effects
@@ -239,12 +256,13 @@
  }
  
  
-@@ -2111,8 +2171,131 @@
+@@ -2111,9 +2169,173 @@
  ////////////////////////////////////////////////////////////////////////////////////////////
  // Handles envelopes & mixer setup
  
 -bool CSoundFile::ReadNote()
 -{
+-#ifdef MODPLUG_TRACKER
 +bool CSoundFile::BeginEventTail()
 +{
 +	if(!(GetType() & (MOD_TYPE_IT | MOD_TYPE_MPT)) || m_PlayState.m_flags[SONG_ENDREACHED | SONG_FADINGSONG | SONG_PAUSED]) return false;
@@ -362,6 +380,48 @@
 +	return true;
 +}
 +
++// An edit made this module anew from the song `from` still plays. OpenMPT edits the module that plays, so what sounds
++// goes on: take over the play state, each voice on this module's copy of its sample. Plugins keep no such state.
++bool CSoundFile::TakeOverPlayback(const CSoundFile &from)
++{
++	const PATTERNINDEX pat = from.m_PlayState.m_nPattern;
++	if(GetNumChannels() != from.GetNumChannels()
++		|| !Patterns.IsValidPat(pat) || from.m_PlayState.m_nRow >= Patterns[pat].GetNumRows()) return false;  // no such row any more
++	m_PlayState = from.m_PlayState;
++	m_dryLOfsVol = from.m_dryLOfsVol; m_dryROfsVol = from.m_dryROfsVol;
++	m_nMixChannels = from.m_nMixChannels;
++	const auto oldInstruments = from.Instruments + from.GetNumInstruments() + 1;
++	for(auto &chn : m_PlayState.Chn)
++	{
++		const auto ins = std::find(from.Instruments, oldInstruments, chn.pModInstrument);
++		const auto num = std::distance(from.Instruments, ins);
++		chn.pModInstrument = (ins != oldInstruments && num <= GetNumInstruments()) ? Instruments[num] : nullptr;
++		if(!chn.pModSample) continue;
++		const ModSample &was = *chn.pModSample, &now = Samples[std::distance(from.Samples, chn.pModSample)];
++		chn.pModSample = &now;
++		if(now.nLength != was.nLength || now.uFlags != was.uFlags || now.nLoopStart != was.nLoopStart || now.nLoopEnd != was.nLoopEnd
++			|| now.nSustainStart != was.nSustainStart || now.nSustainEnd != was.nSustainEnd || !now.HasSampleData())
++		{
++			// Another sample: its note ends here.
++			chn.pCurrentSample = nullptr;
++			chn.nLength = 0;
++		} else if(chn.pCurrentSample)
++		{
++			chn.pCurrentSample = now.samplev();
++		}
++	}
++	// What the edit changed in the song's header counts at once, as when it is changed in OpenMPT.
++	for(CHANNELINDEX c = 0; c < GetNumChannels(); c++)
++	{
++		if(ChnSettings[c].nVolume != from.ChnSettings[c].nVolume) m_PlayState.Chn[c].nGlobalVol = ChnSettings[c].nVolume;
++		if(ChnSettings[c].nPan != from.ChnSettings[c].nPan) m_PlayState.Chn[c].nPan = ChnSettings[c].nPan;
++	}
++	if(Order().GetDefaultSpeed() != from.Order().GetDefaultSpeed()) m_PlayState.m_nMusicSpeed = Order().GetDefaultSpeed();
++	if(Order().GetDefaultTempo() != from.Order().GetDefaultTempo()) m_PlayState.m_nMusicTempo = Order().GetDefaultTempo();
++	if(m_nDefaultGlobalVolume != from.m_nDefaultGlobalVolume) m_PlayState.m_nGlobalVolume = m_nDefaultGlobalVolume;
++	return true;
++}
++
 +bool CSoundFile::ReadNote(CHANNELINDEX refreshOnly)
 +{
 +	// Candidate: refresh one event voice between reads without advancing the song clock.
@@ -370,10 +430,15 @@
 +	{
 +	if(!m_vtTickPrepared)
 +	{
- #ifdef MODPLUG_TRACKER
  	// Checking end of row ?
  	if(m_PlayState.m_flags[SONG_PAUSED])
-@@ -2126,12 +2309,15 @@
+ 	{
+@@ -2121,17 +2343,19 @@
+ 		if (!m_PlayState.m_nMusicSpeed) m_PlayState.m_nMusicSpeed = 6;
+ 		if (!m_PlayState.m_nMusicTempo.GetRaw()) m_PlayState.m_nMusicTempo.Set(125);
+ 	} else
+-#endif // MODPLUG_TRACKER
+ 	{
  		if(!ProcessRow())
  			return false;
  	}
@@ -389,7 +454,7 @@
  
  	// Master Volume + Pre-Amplification / Attenuation setup
  	uint32 nMasterVol;
-@@ -2172,9 +2358,16 @@
+@@ -2172,9 +2396,16 @@
  
  	////////////////////////////////////////////////////////////////////////////////////
  	// Update channels data
@@ -407,7 +472,7 @@
  		ModChannel &chn = m_PlayState.Chn[nChn];
  		// Increment age of NNA channels
  		if(chn.nMasterChn && nChn < GetNumChannels() && chn.nnaChannelAge < Util::MaxValueOfType(chn.nnaChannelAge))
-@@ -2206,7 +2399,7 @@
+@@ -2206,7 +2437,7 @@
  		// Calc Frequency
  		int32 period = 0;
  
@@ -416,7 +481,7 @@
  
  		// Also process envelopes etc. when there's a plugin on this channel, for possible fake automation using volume and pan data.
  		// We only care about master channels, though, since automation only "happens" on them.
-@@ -2217,10 +2410,20 @@
+@@ -2217,10 +2448,20 @@
  			int vol = chn.nVolume;
  			int insVol = chn.nInsVol;		// This is the "SV * IV" value in ITTECH.TXT
  
@@ -441,7 +506,7 @@
  
  			// Clip volume and multiply (extend to 14 bits)
  			Limit(vol, 0, 256);
-@@ -2229,7 +2432,7 @@
+@@ -2229,7 +2470,7 @@
  			// Process Envelopes
  			if (pIns)
  			{
@@ -450,7 +515,7 @@
  				{
  					// In IT compatible mode, envelope position indices are shifted by one for proper envelope pausing,
  					// so we have to update the position before we actually process the envelopes.
-@@ -2238,9 +2441,24 @@
+@@ -2238,9 +2479,24 @@
  					// Test cases: s77.it
  					IncrementEnvelopePositions(chn);
  				}
@@ -478,7 +543,7 @@
  
  				if(!m_playBehaviour[kITPitchPanSeparation] && chn.nNote != NOTE_NONE && chn.pModInstrument && chn.pModInstrument->nPPS != 0)
  					ProcessPitchPanSeparation(chn.nRealPan, chn.nNote, *chn.pModInstrument);
-@@ -2308,7 +2526,7 @@
+@@ -2308,7 +2564,7 @@
  				period = chn.glissandoPeriod;
  			}
  
@@ -487,7 +552,7 @@
  
  			// Preserve Amiga freq limits.
  			// In ST3, the frequency is always clamped to periods 113 to 856, while in ProTracker,
-@@ -2330,7 +2548,7 @@
+@@ -2330,7 +2586,7 @@
  				Limit(chn.nPeriod, limitLow, limitHigh);
  			}
  
@@ -496,7 +561,7 @@
  		}
  
  		// IT Compatibility: Ensure that there is no pan swing, panbrello, panning envelopes, etc. applied on surround channels.
-@@ -2345,7 +2563,7 @@
+@@ -2345,7 +2601,7 @@
  			m_opl->Volume(nChn, static_cast<uint8>(cutoff), true);
  
  		// Now that all relevant envelopes etc. have been processed, we can parse the MIDI macro data.
@@ -505,7 +570,7 @@
  
  		// After MIDI macros have been processed, we can also process the pitch / filter envelope and other pitch-related things.
  		if(samplePlaying)
-@@ -2356,7 +2574,7 @@
+@@ -2356,7 +2612,7 @@
  				m_opl->Volume(nChn, static_cast<uint8>(envCutoff / 4), true);
  		}
  
@@ -514,7 +579,7 @@
  			(chn.rowCommand.command == CMD_VIBRATO || chn.rowCommand.command == CMD_VIBRATOVOL || chn.rowCommand.command == CMD_FINEVIBRATO))
  		{
  			if(GetType() == MOD_TYPE_XM)
-@@ -2376,15 +2594,18 @@
+@@ -2376,15 +2632,18 @@
  			}
  		}
  		// Plugins may also receive vibrato
@@ -537,7 +602,7 @@
  
  			// Final Period
  			// ST3 only clamps the final output period, but never the channel's internal period.
-@@ -2416,7 +2637,8 @@
+@@ -2416,7 +2675,8 @@
  			{
  				ninc.Set(0, 1);
  			}
@@ -547,7 +612,7 @@
  
  			if((chn.dwFlags & (CHN_ADLIB | CHN_MUTE | CHN_SYNCMUTE)) == CHN_ADLIB && m_opl)
  			{
-@@ -2462,7 +2684,7 @@
+@@ -2462,7 +2722,7 @@
  		}
  
  		// Increment envelope positions
@@ -556,7 +621,7 @@
  		{
  			// In IT and FT2 compatible mode, envelope positions are updated above.
  			// Test cases: s77.it, EnvLoops.xm
-@@ -2578,6 +2800,7 @@
+@@ -2578,6 +2838,7 @@
  				chn.resamplingMode = m_Resampler.m_Settings.SrcMode;
  			}
  
@@ -564,7 +629,7 @@
  			if(chn.increment.IsUnity() && !(chn.dwFlags[CHN_VIBRATO] || chn.nAutoVibDepth || chn.resamplingMode == SRCMODE_AMIGA))
  			{
  				// Exact sample rate match, do not interpolate at all
-@@ -2609,7 +2832,8 @@
+@@ -2609,7 +2870,8 @@
  			// Stop NNA channel processing if the channel is effectively muted.
  			// Required for Carry Envelope quirk to stop processing envelopes of affected channels.
  			// Test case: CarryCompatGxxPortaWithIns.it
@@ -1721,7 +1786,7 @@
  	/* add stuff here */
  
  
-@@ -100,6 +103,27 @@
+@@ -100,6 +103,30 @@
  	std::int32_t play_note( std::int32_t instrument, std::int32_t note, double volume, double panning ) override;
  
  	void stop_note( std::int32_t channel ) override;
@@ -1746,12 +1811,15 @@
 +	bool vt_checkpoint_clear(std::int64_t token);
 +	bool vt_pitch(std::int64_t identity, double semitones);
 +	bool vt_gain(std::int64_t identity, double gain);
++	bool vt_step(std::int32_t order, std::int32_t row, bool fresh);
++	void vt_play_on();
++	bool vt_take_over(const module_ext_impl &from);
  
  	void note_off( std::int32_t channel ) override;
  
 --- a/libopenmpt/libopenmpt_ext_impl.cpp
 +++ b/libopenmpt/libopenmpt_ext_impl.cpp
-@@ -17,10 +17,60 @@
+@@ -17,10 +17,100 @@
  #include "mpt/base/saturate_round.hpp"
  
  #include "soundlib/Sndfile.h"
@@ -1804,6 +1872,46 @@
 +		return count;
 +	}
 +
++	// OpenMPT's "play row" (CViewPattern::PatternStep in mptrack/View_pat.cpp): the row plays once, then SONG_PAUSED holds
++	// the song at it and what sounds rings on. `fresh` first gives the channels the state the song has there, silent.
++	bool module_ext_impl::vt_step(std::int32_t order, std::int32_t row, bool fresh) {
++		if(order < 0 || order >= m_sndFile->Order().GetLengthTailTrimmed()) return false;
++		const auto pattern = m_sndFile->Order()[static_cast<OpenMPT::ORDERINDEX>(order)];
++		if(!m_sndFile->Patterns.IsValidPat(pattern) || row < 0
++			|| row >= static_cast<std::int32_t>(m_sndFile->Patterns[pattern].GetNumRows())) return false;
++		++m_vtMutationEpoch;
++		if(fresh) {
++			const bool sync = m_ctl_seek_sync_samples;
++			m_ctl_seek_sync_samples = false;
++			set_position_order_row(order, row);
++			m_ctl_seek_sync_samples = sync;
++		}
++		auto &play = m_sndFile->m_PlayState;
++		for(auto &chn : play.BackgroundChannels(*m_sndFile)) chn.dwFlags.set(OpenMPT::CHN_NOTEFADE | OpenMPT::CHN_KEYOFF);
++		m_sndFile->LoopPattern(pattern);
++		play.m_nCurrentOrder = play.m_nNextOrder = static_cast<OpenMPT::ORDERINDEX>(order);
++		play.m_nNextRow = static_cast<OpenMPT::ROWINDEX>(row);
++		play.m_flags.reset(OpenMPT::SONG_PAUSED);
++		play.m_flags.set(OpenMPT::SONG_STEP);
++		return true;
++	}
++
++	// OpenMPT's F5 after it (CModDoc::OnPlayerPlay): the song goes on from the step's row, with what rings.
++	void module_ext_impl::vt_play_on() {
++		auto &play = m_sndFile->m_PlayState;
++		if(play.m_flags[OpenMPT::SONG_PATTERNLOOP]) // The steps took their own time.
++			m_currentPositionSeconds = std::max(0.0, m_sndFile->GetPlaybackTimeAt(play.m_nCurrentOrder, play.m_nRow, false, false));
++		play.m_flags.reset(OpenMPT::SONG_STEP | OpenMPT::SONG_PAUSED | OpenMPT::SONG_PATTERNLOOP);
++	}
++
++	bool module_ext_impl::vt_take_over(const module_ext_impl &from) {
++		++m_vtMutationEpoch;
++		apply_mixer_settings(from.m_sndFile->m_MixerSettings.gdwMixingFreq, from.m_sndFile->m_MixerSettings.gnChannels);
++		if(!m_sndFile->TakeOverPlayback(*from.m_sndFile)) return false;
++		m_currentPositionSeconds = from.m_currentPositionSeconds;
++		return true;
++	}
++
 +	bool module_ext_impl::vt_checkpoint_clear(std::int64_t token) {
 +		if(!m_vtCheckpoint || token != m_vtCheckpoint->token) return false;
 +		m_vtCheckpoint.reset();
@@ -1812,7 +1920,7 @@
  
  	module_ext_impl::module_ext_impl( callback_stream_wrapper stream, std::unique_ptr<log_interface> log, const std::map< std::string, std::string > & ctls ) : module_impl( stream, std::move(log), ctls ) {
  		ctor();
-@@ -128,6 +178,7 @@
+@@ -128,6 +218,7 @@
  	// interactive
  
  	void module_ext_impl::set_current_speed( std::int32_t speed ) {
@@ -1820,7 +1928,7 @@
  		if ( speed < 1 || speed > 65535 ) {
  			throw openmpt::exception("invalid tick count");
  		}
-@@ -135,6 +186,7 @@
+@@ -135,6 +226,7 @@
  	}
  
  	void module_ext_impl::set_current_tempo( std::int32_t tempo ) {
@@ -1828,7 +1936,7 @@
  		if ( tempo < 32 || tempo > 512 ) {
  			throw openmpt::exception("invalid tempo");
  		}
-@@ -142,6 +194,7 @@
+@@ -142,6 +234,7 @@
  	}
  
  	void module_ext_impl::set_tempo_factor( double factor ) {
@@ -1836,7 +1944,7 @@
  		if ( factor <= 0.0 || factor > 4.0 ) {
  			throw openmpt::exception("invalid tempo factor");
  		}
-@@ -154,6 +207,7 @@
+@@ -154,6 +247,7 @@
  	}
  
  	void module_ext_impl::set_pitch_factor( double factor ) {
@@ -1844,7 +1952,7 @@
  		if ( factor <= 0.0 || factor > 4.0 ) {
  			throw openmpt::exception("invalid pitch factor");
  		}
-@@ -166,6 +220,7 @@
+@@ -166,6 +260,7 @@
  	}
  
  	void module_ext_impl::set_global_volume( double volume ) {
@@ -1852,7 +1960,7 @@
  		if ( volume < 0.0 || volume > 1.0 ) {
  			throw openmpt::exception("invalid global volume");
  		}
-@@ -177,6 +232,7 @@
+@@ -177,6 +272,7 @@
  	}
  	
  	void module_ext_impl::set_channel_volume( std::int32_t channel, double volume ) {
@@ -1860,7 +1968,7 @@
  		if ( channel < 0 || channel >= get_num_channels() ) {
  			throw openmpt::exception("invalid channel");
  		}
-@@ -184,6 +240,11 @@
+@@ -184,6 +280,11 @@
  			throw openmpt::exception("invalid global volume");
  		}
  		m_sndFile->m_PlayState.Chn[channel].nGlobalVol = mpt::saturate_round<std::uint8_t>(volume * 64.0);
@@ -1872,7 +1980,7 @@
  	}
  
  	double module_ext_impl::get_channel_volume( std::int32_t channel ) const {
-@@ -194,6 +255,7 @@
+@@ -194,6 +295,7 @@
  	}
  
  	void module_ext_impl::set_channel_mute_status( std::int32_t channel, bool mute ) {
@@ -1880,7 +1988,7 @@
  		if ( channel < 0 || channel >= get_num_channels() ) {
  			throw openmpt::exception("invalid channel");
  		}
-@@ -218,6 +280,7 @@
+@@ -218,6 +320,7 @@
  	}
  	
  	void module_ext_impl::set_instrument_mute_status( std::int32_t instrument, bool mute ) {
@@ -1888,7 +1996,7 @@
  		const bool instrument_mode = get_num_instruments() != 0;
  		const std::int32_t max_instrument = instrument_mode ? get_num_instruments() : get_num_samples();
  		if ( instrument < 0 || instrument >= max_instrument ) {
-@@ -249,6 +312,7 @@
+@@ -249,6 +352,7 @@
  	}
  
  	std::int32_t module_ext_impl::play_note( std::int32_t instrument, std::int32_t note, double volume, double panning ) {
@@ -1896,7 +2004,7 @@
  		const bool instrument_mode = get_num_instruments() != 0;
  		const std::int32_t max_instrument = instrument_mode ? get_num_instruments() : get_num_samples();
  		if ( instrument < 0 || instrument >= max_instrument ) {
-@@ -262,6 +326,8 @@
+@@ -262,6 +366,8 @@
  		// Find a free channel
  		OpenMPT::CHANNELINDEX free_channel = m_sndFile->GetNNAChannel( OpenMPT::CHANNELINDEX_INVALID );
  		if ( free_channel == OpenMPT::CHANNELINDEX_INVALID ) {
@@ -1905,7 +2013,7 @@
  			free_channel = OpenMPT::MAX_CHANNELS - 1;
  		}
  
-@@ -289,6 +355,529 @@
+@@ -289,6 +395,529 @@
  		return free_channel;
  	}
  
@@ -2435,7 +2543,7 @@
  	void module_ext_impl::stop_note( std::int32_t channel ) {
  		if ( channel < 0 || channel >= OpenMPT::MAX_CHANNELS ) {
  			throw openmpt::exception("invalid channel");
-@@ -315,11 +904,19 @@
+@@ -315,11 +944,19 @@
  	}
  
  	void module_ext_impl::set_channel_panning( int32_t channel, double panning ) {
@@ -2457,7 +2565,7 @@
  	double module_ext_impl::get_channel_panning( int32_t channel ) {
 --- a/libopenmpt/libopenmpt_c.cpp
 +++ b/libopenmpt/libopenmpt_c.cpp
-@@ -1912,6 +1912,124 @@
+@@ -1912,6 +1912,141 @@
  
  
  
@@ -2544,6 +2652,23 @@
 +	try { openmpt::interface::check_soundfile(m); return m->impl->vt_checkpoint_clear(token) ? 1 : 0; }
 +	catch(...) { return 0; }
 +}
++struct vt_step {
++	int (*step)(openmpt_module_ext *, int32_t, int32_t, int32_t);
++	int (*play_on)(openmpt_module_ext *);
++	int (*take_over)(openmpt_module_ext *, openmpt_module_ext *);
++};
++static int vt_step_row(openmpt_module_ext *m, int32_t order, int32_t row, int32_t fresh) {
++	try { openmpt::interface::check_soundfile(m); return m->impl->vt_step(order, row, fresh != 0) ? 1 : 0; }
++	catch(...) { return 0; }
++}
++static int vt_step_play_on(openmpt_module_ext *m) {
++	try { openmpt::interface::check_soundfile(m); m->impl->vt_play_on(); return 1; }
++	catch(...) { return 0; }
++}
++static int vt_step_take_over(openmpt_module_ext *m, openmpt_module_ext *from) {
++	try { openmpt::interface::check_soundfile(m); openmpt::interface::check_soundfile(from); return m->impl->vt_take_over(*from->impl) ? 1 : 0; }
++	catch(...) { return 0; }
++}
 +static int vt_dispatch_parent_batch(openmpt_module_ext *m, int32_t rate, int32_t offCount, const int64_t *offIds,
 +	int32_t noteCount, const int32_t *notes, int64_t *identities) {
 +	try { openmpt::interface::check_soundfile(m); return m->impl->vt_parent_batch(rate, offCount, offIds, noteCount, notes, identities) ? 1 : 0; }
@@ -2582,7 +2707,7 @@
  int openmpt_module_ext_get_interface( openmpt_module_ext * mod_ext, const char * interface_id, void * interface, size_t interface_size ) {
  	try {
  		openmpt::interface::check_soundfile( mod_ext );
-@@ -1920,6 +2038,53 @@
+@@ -1920,6 +2055,58 @@
  		std::memset( interface, 0, interface_size );
  		int result = 0;
  		std::string_view interface_id_sv = interface_id;
@@ -2597,6 +2722,11 @@
 +		if(interface_id_sv == "vt_checkpoint" && interface_size == sizeof(vt_checkpoint)) {
 +			auto *i = static_cast<vt_checkpoint *>(interface);
 +			i->capture = &vt_capture_checkpoint; i->restore = &vt_restore_checkpoint; i->clear = &vt_clear_checkpoint;
++			return 1;
++		}
++		if(interface_id_sv == "vt_step" && interface_size == sizeof(vt_step)) {
++			auto *i = static_cast<vt_step *>(interface);
++			i->step = &vt_step_row; i->play_on = &vt_step_play_on; i->take_over = &vt_step_take_over;
 +			return 1;
 +		}
 +		if(interface_id_sv == "vt_parent_batch" && interface_size == sizeof(vt_parent_batch)) {

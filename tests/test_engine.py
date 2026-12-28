@@ -4,6 +4,7 @@ disabled in the header, seeking, and a note preview. Runs tests/engine_check.js 
 import base64
 import copy
 import json
+import math
 import os
 import shutil
 import subprocess
@@ -1858,6 +1859,35 @@ PAGE
         self.assertTrue(result['replaced_pending'])
         self.assertTrue(result['invalid_reload_preserved'])
 
+    def test_a_step_plays_one_row_and_its_notes_ring_on(self):
+        # Ctrl+Enter in the Pattern tab, OpenMPT's Play Row: each channel of STEP_SONG has a tone of its own, so the script
+        # tells what sounds after each step
+        flow = "05: ... .. ... ... | ... .. ... ..."  # row 5 of p1
+        end = STEP_SONG[STEP_SONG.index("      04:"):STEP_SONG.index("  p2:")]
+        edits = {"song": [],
+                 "edited": [(flow, flow.replace("| ... ..", "| C-5 02")), ("{name: pad}", "{name: pad, volume: 32}")],
+                 "cut": [("tone.wav", "short.wav"), ("end: 44100", "end: 22050")],
+                 "redrawn": [("tone.wav", "high.wav")],
+                 "shorter": [("rows: 8", "rows: 4"), (end, "")],
+                 "wider": [("{name: flow}", "{name: flow}, {name: more}")]}
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp)
+            tone = [round(8000 * math.sin(2 * math.pi * 441 * i / RATE)) for i in range(RATE)]  # whole cycles: loops cleanly
+            write_wav(d / "tone.wav", RATE, [tone])
+            write_wav(d / "short.wav", RATE, [tone[:RATE // 2]])
+            write_wav(d / "high.wav", RATE, [[tone[3 * i % RATE] for i in range(RATE)]])  # as long, at the hit's pitch
+            write_wav(d / "hit.wav", RATE, [sine(1323, 0.05)])
+            for name, changes in edits.items():
+                song = STEP_SONG
+                for old, new in changes:
+                    self.assertEqual(song.count(old), 1, old)
+                    song = song.replace(old, new)
+                (d / f"{name}.it").write_bytes(api.compile_song(api.from_yaml(song), d)[0])
+            (d / "step.js").write_text(STEP_JS, encoding="utf-8")
+            out = subprocess.run([NODE, str(d / "step.js"), str(ROOT / "vulturetracker" / "web"), str(d / "song.it")],
+                                 capture_output=True, encoding="utf-8", timeout=60)
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+
     def test_loads_report_their_id(self):
         # a module the engine cannot load answers with the load's id (the page's wait for it ends, E1); a swap replaced
         # by a newer one before it took over is covered by the newer one's 'loaded', whose id is higher (E2)
@@ -2490,6 +2520,232 @@ patterns:
       06: ... .. ... ...
       07: ... .. ... ...
 orders: [p1]
+"""
+STEP_SONG = """\
+module: {title: T, tempo: 125, speed: 6, channels: [{name: pad}, {name: hit}, {name: slide}, {name: nna}, {name: vib}, {name: flow}]}
+samples:
+  1: {file: tone.wav, name: tone, loop: {start: 0, end: 44100}}
+  2: {file: hit.wav, name: hit}
+instruments:
+  1: {name: tone, sample: 1}
+  2: {name: hit, sample: 2}
+  3: {name: nna, sample: 1, nna: continue, fadeout: 128}
+patterns:
+  p1:
+    rows: 8
+    data: |
+      00: C-5 01 v20 ... | ... .. ... ... | ... .. ... ... | C-6 03 v20 ... | ... .. ... ... | ... .. ... ...
+      01: ... .. ... ... | C-5 02 ... ... | ... .. ... ... | E-6 03 v20 ... | ... .. ... ... | ... .. ... A03
+      02: ... .. ... ... | ... .. ... ... | C-4 01 v40 D04 | ... .. ... ... | ... .. ... ... | ... .. ... ...
+      03: ... .. ... ... | ... .. ... ... | ... .. ... ... | ... .. ... ... | ... .. ... ... | ... .. ... ...
+      04: ... .. ... ... | ... .. ... ... | ... .. ... ... | ... .. ... ... | G-5 01 v20 H88 | ... .. ... ...
+      05: ... .. ... ... | ... .. ... ... | ... .. ... ... | ... .. ... ... | ... .. ... ... | ... .. ... SE2
+      06: ... .. ... ... | ... .. ... ... | ... .. ... ... | ... .. ... ... | ... .. ... ... | ... .. ... C00
+      07: ... .. ... ... | ... .. ... ... | ... .. ... ... | ... .. ... ... | ... .. ... ... | ... .. ... ...
+  p2:
+    rows: 4
+    data: |
+      00: ... .. ... ... | C-5 02 ... ... | ... .. ... ... | ... .. ... ... | ... .. ... ... | ... .. ... B00
+      01: ... .. ... ... | ... .. ... ... | ... .. ... ... | ... .. ... ... | ... .. ... ... | ... .. ... ...
+      02: ... .. ... ... | ... .. ... ... | ... .. ... ... | ... .. ... ... | ... .. ... ... | ... .. ... A01
+orders: [p1, +++, p2]
+"""
+STEP_JS = SWAP_JS.split("async function run")[0] + r"""
+const assert = require('assert/strict');
+const TONES = {pad: 441, hit: 1323, slide: 220.5, first: 882, second: 1111.25, vib: 660.75};
+const it_ = name => new Uint8Array(fs.readFileSync(path.join(path.dirname(process.argv[3]), name + '.it'))).buffer;
+// a tone's amplitude in the left channel
+const level = (x, f) => {
+  let c = 0, s = 0;
+  for (let i = 0; i < x.length; i++) { const w = 1 - Math.cos(2 * Math.PI * i / x.length), a = 2 * Math.PI * f * i / 48000; c += w * x[i] * Math.cos(a); s += w * x[i] * Math.sin(a) }
+  return 2 * Math.hypot(c, s) / x.length;
+};
+const play = (p, seconds) => {
+  const out = [];
+  for (let i = 0; i < seconds * 48000; i += 128) { const q = [new Float32Array(128), new Float32Array(128)]; p.process([], [q]); out.push(...q[0]) }
+  return out;
+};
+const hear = (p, seconds = 0.2) => { const x = play(p, seconds); return Object.fromEntries(Object.entries(TONES).map(([k, f]) => [k, level(x, f)])) };
+const near = (a, b, what) => assert.ok(Math.abs(a / b - 1) < 0.05, `${what}: ${a}, expected ${b}`);
+const silent = (v, what) => assert.ok(v < 2e-4, `${what} sounds: ${v}`);
+const at = p => { const {order, row} = p.song.position(); return [order, row] };
+(async () => {
+  const errors = [], start = async () => {
+    const p = await make();
+    p.onmsg = m => { if (m.type === 'error') errors.push(m.text) };
+    p.command({type: 'load', bytes: it_('song'), id: 1});
+    return p;
+  };
+  const p = await start(), step = (order, row) => p.command({type: 'step', order, row});
+  // from silence only the row's own notes sound, at once and with the speed the song has there (row 1's A03); the slide ends
+  // with the row, and it holds while the song waits
+  step(0, 2);
+  assert.ok(Math.max(...play(p, 0.005)) > 0.01, 'the row starts late');
+  play(p, 0.2);
+  const cold = hear(p), later = (play(p, 3), hear(p));
+  for (const k of ['pad', 'hit', 'first', 'second', 'vib']) silent(cold[k], 'a row from silence: ' + k);
+  near(later.slide, cold.slide, 'the slide while waiting');
+  assert.deepEqual([p.playing, at(p)], [false, [0, 2]]);
+  p.command({type: 'stop'});
+  silent(Math.max(...play(p, 0.1).map(Math.abs)), 'after stop: something');
+  // row after row: what rings goes on without a dip
+  const rows = [];
+  let pad = null, vib = null;
+  for (let row = 0; row < 8; row++) {
+    step(0, row);
+    if (row) for (let i = 0; i < 3; i++) near(hear(p, 0.1).pad, pad, `the pad in row ${row}`); else play(p, 0.3);
+    const now = hear(p);
+    rows.push(now);
+    if (!row) pad = now.pad;
+    assert.deepEqual(at(p), [0, row]);
+    if (row === 4) vib = hear(p, 1).vib;
+  }
+  near(cold.slide, pad * 32 / 20, 'v40 after two slides of 4');
+  near(rows[2].slide, pad * 32 / 20, "v40 after two, at the speed of the row before");
+  near(rows[1].first, pad, 'the note NNA left ringing');
+  silent(rows[3].first, 'the note NNA left, two steps on (note-off and fade): it');
+  near(rows[3].second, pad, 'the note after it');
+  assert.ok(vib > 2e-4 && vib < 0.8 * pad, `the vibrato goes on while the song waits: ${vib} of ${pad} on the note's own pitch`);
+  near(rows[5].vib, pad, 'the vibrato ended by the next row');
+  // on into the next pattern, and to any other row: the notes ring on, the rows between stay out, a jump is not followed
+  step(2, 0);
+  near((play(p, 0.3), hear(p)).pad, pad, 'the pad in the next pattern');
+  assert.deepEqual(at(p), [2, 0]);
+  p.command({type: 'stop'});
+  step(0, 0);
+  play(p, 0.3);
+  step(0, 2);
+  const jump = (play(p, 0.3), hear(p));
+  near(jump.pad, pad, 'the pad after a jump');
+  near(jump.slide, pad, 'v40 after five slides of 4: the speed of the row jumped over is not set');
+  silent(jump.hit, 'the hit of the row jumped over');
+  // a key held down (33 ms a step, faster than the rows): each row plays, nothing that rings is cut
+  for (let i = 0; i < 12; i++) { step(i < 8 ? 0 : 2, i & 7); near(hear(p, 0.0334).pad, pad, `the pad at held step ${i}`) }
+  // OpenMPT looks for the row's end before the row's own Axx: a row that sets speed 1 runs on into the next one
+  step(0, 1);
+  play(p, 0.3);
+  step(2, 2);
+  play(p, 0.3);
+  assert.deepEqual(at(p), [2, 3]);
+  // mutes act at once
+  p.command({type: 'mute', ch: 0, on: true});
+  play(p, 0.05);
+  silent(hear(p).pad, 'the muted pad');
+  p.command({type: 'mute', ch: 0, on: false});
+  play(p, 0.05);
+  near(hear(p).pad, pad, 'the pad unmuted');
+  // F8 silences what rings, F5 goes on with it: after a pattern's last row at its first again, as OpenMPT's loop does
+  p.command({type: 'stop'});
+  step(0, 0);
+  play(p, 0.3);
+  p.command({type: 'stop', pause: true});
+  silent(Math.max(...play(p, 0.1).map(Math.abs)), 'paused: something');
+  step(0, 6);
+  near((play(p, 0.3), hear(p)).pad, pad, 'the pad after the pause');
+  step(0, 7);
+  play(p, 0.3);
+  p.command({type: 'play'});
+  play(p, 0.125);
+  assert.deepEqual([p.playing, p.stepping, at(p)], [true, false, [0, 0]]);
+  // F5 after a step: the rest of the row's ticks, then the rows after it, on top of what the step left alone
+  p.command({type: 'stop'});
+  step(0, 2);
+  play(p, 3);
+  p.command({type: 'play'});
+  play(p, 0.035);
+  assert.deepEqual(at(p), [0, 2]);
+  play(p, 0.03);
+  assert.deepEqual(at(p), [0, 3]);
+  assert.ok(Math.abs(p.song.position().seconds - 0.24) < 0.03, `the song's time: ${p.song.position().seconds}`);
+  silent(hear(p, 0.1).pad, 'the pad of a row before the step');
+  const orders = new Set();
+  for (let i = 0; i < 20; i++) { play(p, 0.03); orders.add(at(p)[0]) }
+  assert.ok(orders.has(2), 'F5 goes on into the next pattern');
+  // played from a position after a step, the song runs on; a step while it plays: it becomes that row, what sounds rings on
+  step(0, 0);
+  p.command({type: 'play', order: 0, row: 0});
+  play(p, 0.3);
+  assert.ok(at(p)[1] > 1, `the song played from a position still waits: ${at(p)}`);
+  p.command({type: 'stop'});
+  p.command({type: 'play', order: 0, row: 0});
+  play(p, 0.3);
+  step(0, 4);
+  const taken = (play(p, 0.3), hear(p));
+  near(taken.pad, pad, 'the pad of the song that played');
+  assert.ok(taken.vib > 2e-4, 'the row did not play');
+  assert.deepEqual([p.playing, at(p)], [false, [0, 4]]);
+  // an edit of the playing song that is still on its way in takes over with the step
+  p.command({type: 'play', order: 0, row: 0});
+  play(p, 0.3);
+  p.command({type: 'load', bytes: it_('edited'), id: 2, keep: true});  // the pad's channel at half its volume, a hit in row 5
+  assert.ok(p.pending, 'a song played from a position is swapped through a silent replay');
+  step(0, 5);
+  assert.ok(hear(p, 0.05).hit > 0.01, 'the row of the edit on its way in');
+  near((play(p, 0.3), hear(p)).pad, pad / 2, 'the pad through the edit on its way in');
+  // the notes of the piano keys end with the next step
+  let note;
+  p.onmsg = m => { if (m.type === 'note') note = m; if (m.type === 'error') errors.push(m.text) };
+  p.command({type: 'stop'});
+  p.command({type: 'note', id: 'x', ins: 2, note: 60});
+  assert.equal(note.on, 'preview');
+  assert.ok(hear(p).pad > 0.01);
+  step(0, 5);
+  play(p, 1);
+  silent(hear(p).pad, "the piano key's note after a step");
+  p.command({type: 'noteoff', ch: note.ch, on: note.on});
+
+  // an edit: OpenMPT edits the song that plays, so what rings goes on to the sample
+  const [a, b] = [await start(), await start()];
+  for (const row of [0, 1, 2]) for (const q of [a, b]) { q.command({type: 'step', order: 0, row}); play(q, row < 2 ? 0.05 : 0.005) }
+  // (the hit has just ended, and the mixer still fades out the jump that made)
+  a.command({type: 'load', bytes: it_('song'), id: 2, keep: true});
+  const [x, y] = [play(a, 1), play(b, 1)];
+  assert.ok(Math.max(...x.map((v, i) => Math.abs(v - y[i]))) < 1e-6, 'an edit is heard in the notes that ring');
+  a.command({type: 'load', bytes: it_('edited'), id: 3, keep: true});
+  play(a, 0.05);
+  near(hear(a).pad, pad / 2, 'the channel volume of the edit');
+  a.command({type: 'step', order: 0, row: 5});
+  assert.ok(hear(a, 0.05).hit > 0.01, 'the edited row plays');
+  a.command({type: 'load', bytes: it_('song'), id: 4, keep: true});
+  a.command({type: 'play'});  // also while the song plays on from the step
+  const {seconds} = a.song.position();
+  a.command({type: 'load', bytes: it_('edited'), id: 5, keep: true});
+  assert.deepEqual([a.playing, a.pending, a.song.position().seconds], [true, null, seconds]);
+  play(a, 0.05);
+  near(hear(a, 0.1).pad, pad / 2, 'the pad after F5 and an edit');
+  b.command({type: 'load', bytes: it_('redrawn'), id: 2, keep: true});  // the sample's content: heard in the notes that ring
+  const drawn = (play(b, 0.05), hear(b));
+  near(drawn.hit, pad, 'the redrawn sample');
+  silent(drawn.pad, 'the sample before it was redrawn');
+  b.command({type: 'load', bytes: it_('cut'), id: 2, keep: true});  // a shorter sample: its notes end, without a click
+  play(b, 0.05);
+  silent(Math.max(...play(b, 0.1).map(Math.abs)), 'the changed sample: it');
+  b.command({type: 'step', order: 0, row: 0});
+  near((play(b, 0.3), hear(b)).pad, pad, 'the changed sample');
+  b.command({type: 'load', bytes: it_('wider'), id: 3, keep: true});  // a channel more: a fresh start
+  silent(Math.max(...play(b, 0.1).map(Math.abs)), 'after a channel came in: something');
+  b.command({type: 'step', order: 0, row: 2});
+  const fresh = (play(b, 0.3), hear(b));
+  silent(fresh.pad, 'the pad from before the channel came in');
+  near(fresh.slide, pad * 32 / 20, 'the row after a channel came in');
+  b.command({type: 'load', bytes: it_('song'), id: 4, keep: true});  // a channel less: F5 plays from the same row
+  b.command({type: 'play'});
+  play(b, 0.05);
+  assert.deepEqual(at(b), [0, 2]);
+  b.command({type: 'step', order: 0, row: 0});
+  b.command({type: 'load', bytes: it_('song'), id: 5});  // another song
+  silent(Math.max(...play(b, 0.1).map(Math.abs)), 'another song: something');
+  b.command({type: 'step', order: 0, row: 2});
+  near((play(b, 0.3), hear(b)).slide, pad * 32 / 20, 'the first row of another song');
+  b.command({type: 'step', order: 0, row: 7});
+  near((play(b, 0.1), hear(b)).slide, pad * 32 / 20, 'the slide in the last row');
+  b.command({type: 'load', bytes: it_('shorter'), id: 6, keep: true});  // the row it waits at is gone: a fresh start
+  silent(Math.max(...play(b, 0.1).map(Math.abs)), 'after its row was cut: something');
+  b.command({type: 'play'});
+  play(b, 0.05);
+  assert.deepEqual([b.playing, at(b)], [true, [0, 0]]);
+  assert.deepEqual(errors, []);
+})().catch(e => { console.error(e.stack); process.exitCode = 1 });
 """
 # plays FADE_SONG from the start twice, once with the same song swapped in on row 5; prints the largest difference
 # between the two from there on and the level there

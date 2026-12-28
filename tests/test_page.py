@@ -666,6 +666,124 @@ class TestPage(unittest.TestCase):
             self.assertEqual(len(dialogs), 1)
             self.assertIn("The network path was not found", dialogs[0])
 
+    @page_fixture.skip_without_playwright
+    def test_ctrl_enter_plays_the_cursors_row(self):
+        """Ctrl+Enter, OpenMPT's Play Row: the live engine plays the row at the cursor, which goes a row down, into the next
+        pattern too. A playing song becomes that one row; F5 goes on from it, F8 and Esc silence it, and so does another song
+        position chosen."""
+        from tests.test_tablature_syntax import NATIVE_SONG
+        listen = """() => { tab('pattern'); document.activeElement.blur(); window.SENT = [];
+            const post = MessagePort.prototype.postMessage;  // what the page tells the engine to do
+            MessagePort.prototype.postMessage = function (m, ...rest) {
+                if (['load', 'step', 'play', 'stop'].includes(m.type)) SENT.push([m.type, m.order, m.row].filter(v => v != null).join(' '));
+                return post.call(this, m, ...rest) };
+            // Ctrl+Enter while the song plays: the step to the row playing just then
+            window.STEP = () => { const {o, row} = playPos();
+                document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', ctrlKey: true, bubbles: true, cancelable: true}));
+                return `step ${o} ${row}` } }"""
+        level = "(()=>{const x=new Float32Array(LV.an.fftSize);LV.an.getFloatTimeDomainData(x);return Math.max(...x)})()"
+        marked = "document.querySelector('#pat .pt.now')?.dataset.r"
+        stopped = "!LV.playing && !LV.pos.playing"  # the engine's own word: it reports its place every 11 ms
+        with page_fixture.open_page(muted=True) as (page, st, d):
+            before = st.song_path.read_bytes()
+
+            def sent(*last):
+                page.wait_for_function("last => JSON.stringify(SENT.slice(-last.length)) === JSON.stringify(last)", arg=list(last), timeout=15000)
+
+            def at(o, row):
+                page.evaluate("([o, row]) => setCursor(o, row, 0, 0)", [o, row])
+            page.evaluate(listen)
+            page.wait_for_function("PAT.rows")
+            at(0, 0)
+            page.keyboard.press("Control+Enter")
+            page.keyboard.press("Escape")  # taken back while the engine still starts: never sent
+            sent("load")
+            at(0, 0)
+            page.keyboard.press("Control+Enter")
+            page.wait_for_function(f"{level} > 0.01", timeout=5000)
+            self.assertEqual(page.evaluate("SENT"), ["load", "step 0 0"])
+            self.assertEqual(page.evaluate("[CUR.o, CUR.row, LV.playing]"), [0, 1, False])
+            page.wait_for_function(f"{marked} === '0'")  # the row played, the cursor is a row further on
+            page.keyboard.down("Control")  # held: each repeat of the key is a step
+            for _ in range(5):
+                page.keyboard.down("Enter")
+            page.keyboard.up("Enter")
+            page.keyboard.up("Control")
+            sent(*(f"step {o} {row}" for o, row in ((0, 1), (0, 2), (0, 3), (1, 0), (1, 1))))
+            self.assertEqual(page.evaluate("[CUR.o, CUR.row, PAT.order, $('pat-follow').checked]"), [1, 2, 1, True])
+            late = page.evaluate("""async () => { const n = SENT.length, e = new KeyboardEvent('keydown', {key: 'Enter', ctrlKey: true,
+                repeat: true, bubbles: true, cancelable: true}); await new Promise(r => setTimeout(r, 150)); document.dispatchEvent(e);
+                return SENT.length - n }""")
+            self.assertEqual(late, 0)  # a repeat that waited behind slow drawing: the key may be up by now
+            at(1, 3)  # the song's last row: the cursor stays
+            page.click("#lv-row")
+            sent("step 1 3")
+            self.assertEqual(page.evaluate("[CUR.o, CUR.row]"), [1, 3])
+            page.keyboard.press("F5")  # goes on with what rings: no position
+            sent("step 1 3", "play")
+            page.wait_for_function("LV.playing && LV.pos.playing && playPos().row !== CUR.row")
+            # the song plays: it becomes the row playing, with no stop first; in edit mode, whose view stays, the cursor's
+            row = page.evaluate("STEP()")
+            sent("play", row)
+            page.wait_for_function(stopped)
+            page.keyboard.press("F5")
+            page.wait_for_function("LV.playing && LV.pos.playing")
+            o = page.evaluate("() => { setEdit(true); const o = PAT.order; setCursor(o, 2, 0, 0); STEP(); setEdit(false); return o }")
+            sent("play", f"step {o} 2")
+            page.wait_for_function(stopped)
+            # F8 silences it and F5 goes on; Esc is a stop, after which F5 plays from the start
+            page.keyboard.press("F8")
+            sent(f"step {o} 2", "stop")
+            page.keyboard.press("F5")
+            sent("stop", "play")
+            page.wait_for_function("LV.playing && LV.pos.playing")
+            page.keyboard.press("Escape")
+            page.wait_for_function(stopped)
+            # another song position chosen ends what rings, and F5 starts there; the wheel only moves the view
+            for choose in ("$('pat-next').click()", "ORD_SEL = 1; ordEdit()"):
+                at(0, 0)
+                page.keyboard.press("Control+Enter")
+                sent("step 0 0")
+                page.evaluate("patOrder(1, true)")
+                page.evaluate("patOrder(0, true)")
+                page.wait_for_function(f"{marked} === '0'")
+                sent("step 0 0")
+                page.wait_for_function("$('lvu0').style.width > '1%'")
+                page.evaluate(choose)
+                sent("step 0 0", "stop")
+                page.wait_for_function("$('lvu0').style.width === '0%'")
+                page.keyboard.press("F5")
+                sent("stop", "play 1 0")
+                page.wait_for_function("LV.playing && LV.pos.playing")
+                page.keyboard.press("Escape")
+                page.wait_for_function(stopped)
+            at(0, 0)
+            page.keyboard.press("Control+Enter")
+            sent("stop", "step 0 0")
+            page.keyboard.press("Escape")
+            sent("step 0 0", "stop")
+            page.wait_for_function(f"{level} < 1e-4 && !{marked}", timeout=5000)
+            page.keyboard.press("F5")
+            sent("stop", "play 0 0")
+            page.wait_for_function("LV.playing && LV.pos.playing")
+            page.keyboard.press("Escape")
+            page.wait_for_function(stopped)
+            self.assertEqual(st.song_path.read_bytes(), before)
+            # a note entered just before is heard in its row: the step waits until the engine has the edited song
+            page.evaluate("setEdit(true); $('midi-chord').checked = false; $('lv-step').value = 0")
+            at(0, 1)
+            page.keyboard.press("z")
+            page.keyboard.press("Control+Enter")
+            sent("load", "step 0 1")
+            self.assertIn("01: C-5 01 ", st.song_path.read_text())
+        with page_fixture.open_page(NATIVE_SONG, muted=True) as (page, st, d):
+            page.evaluate(listen)
+            page.wait_for_function("PAT.rows")
+            was = page.evaluate("JSON.stringify(CUR)")
+            page.keyboard.press("Control+Enter")
+            page.wait_for_function("$('lv-status').textContent.includes('plays from its TAB score')", timeout=5000)
+            self.assertEqual(page.evaluate("[JSON.stringify(CUR), SENT.length]"), [was, 0])
+
     GUIDE_TOP = """(()=>{const t=$('guide-text'),y=t.getBoundingClientRect().top;
         return [...t.querySelectorAll('b')].find(b=>b.getBoundingClientRect().bottom>y+2).textContent})()"""
 

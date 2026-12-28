@@ -1400,7 +1400,8 @@ def headless(cmd, song, timeout, browser=False, gp5_export=False, place=False, f
     """Start `cmd gui song --no-browser --port N`, wait for /api/state, GET /, stop it. Returns the failures."""
     log = ROOT / 'build' / 'exe_check.log'
     log.parent.mkdir(exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix='vt-exe-check-user-') as user_tmp:
+    # Windows may still hold a file of the exe just stopped: that is no failure of the exe
+    with tempfile.TemporaryDirectory(prefix='vt-exe-check-user-', ignore_cleanup_errors=True) as user_tmp:
         env = os.environ.copy()
         run_dir = None
         if sys.platform == 'win32':

@@ -54,15 +54,15 @@ def run(steps, port, timeout):
     """The steps (or the tour) in the window behind the debugging port; True when all went well."""
     from playwright.sync_api import sync_playwright
     with sync_playwright() as p:
-        for last in [False] * 60 + [True]:  # WebView2 starts
+        for last in [False] * 60 + [True]:  # WebView2 starts, and a moment later opens the page
             try:
                 browser = p.chromium.connect_over_cdp(f"http://127.0.0.1:{port}")
+                page = next(pg for c in browser.contexts for pg in c.pages if "127.0.0.1" in pg.url)
                 break
             except Exception:
                 if last:
                     raise
                 time.sleep(0.5)
-        page = next(pg for c in browser.contexts for pg in c.pages if "127.0.0.1" in pg.url)
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))
 
@@ -111,7 +111,7 @@ def main():
         try:
             good.append(run([s.groups() for s in steps], port, a.timeout))
         except Exception as e:
-            print("FAILED:", str(e).split("\nCall log")[0])
+            print("FAILED:", type(e).__name__, str(e).split("\nCall log")[0])
         finally:
             server.Handler.window.destroy()
 

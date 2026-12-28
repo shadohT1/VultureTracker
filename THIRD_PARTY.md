@@ -114,6 +114,12 @@ tempo segments and rounds each absolute event frame once. Exact-clock seeks carr
 residual through every tick as continuous playback; legacy seek timing is unchanged. Recreating score voices
 still requires checkpoint restore and event replay, since raw module seeking cannot reconstruct host-authored groups.
 
+The `vt_step` interface plays one row and then waits at it while its notes ring on, as OpenMPT's Play Row does. The two
+places in `Sndmix.cpp` that act on `SONG_STEP` and `SONG_PAUSED` are compiled in OpenMPT alone; the patch compiles them here
+too. Only `vt_step` sets those flags and any seek clears them, so other playback is unchanged. The interface also hands
+the playback of one module to another made from the same song after an edit: voices, effect memory and position, with
+plugins starting afresh. The live engine uses it; the Windows DLL was built before it was added and lacks it.
+
 - [MSVC source archive](https://lib.openmpt.org/files/libopenmpt/src/libopenmpt-0.8.9+release.msvc.zip):
   used for the full Windows target and its bundled mpg123/ogg/vorbis/zlib sources.
 - [Makefile source archive](https://lib.openmpt.org/files/libopenmpt/src/libopenmpt-0.8.9+release.makefile.tar.gz):
@@ -173,8 +179,8 @@ build was not run on the Windows development PC.
 | `vendor/openmpt-ogg.dll` | `746df5e04e8549ee9d7a7d740669640a1b4774daff72a7f6da5870530c14b36a` | full MSVC build's bundled libogg |
 | `vendor/openmpt-vorbis.dll` | `bed7ba8ebcc6c4ffc14c1f83d8a72a6530330ca4ac0ca34ffeb3a008834cdd79` | full MSVC build's bundled libvorbis |
 | `vendor/openmpt-zlib.dll` | `de42c664d7aba4f9874ed07e3c279e2ab79998dc50dc8a056b4489c2da601070` | full MSVC build's bundled zlib |
-| `vulturetracker/web/libopenmpt.js` | `31c9de637c0e2cfde3cfdf0bd680fe5c294abceb7040ef0b26aec9b8bcaf3c65` | patched libopenmpt 0.8.9 / Emscripten 4.0.13 build above |
-| `vulturetracker/web/libopenmpt.wasm` | `48ed8ccdae0cc654c5ba2231d075779d25caa3e95ecfd5929222ac2d7da75349` | patched libopenmpt 0.8.9 / Emscripten 4.0.13 build above |
+| `vulturetracker/web/libopenmpt.js` | `fbe66a06027c0d0af459aa17d48e25e6aa0eda9bb7bd1f00d827553ea1d563cc` | patched libopenmpt 0.8.9 / Emscripten 4.0.13 build above |
+| `vulturetracker/web/libopenmpt.wasm` | `acea1d011274fc820511209a7af9e7c8b71c683b0f18c5d69a0c1c54ab9f3ddb` | patched libopenmpt 0.8.9 / Emscripten 4.0.13 build above |
 | `vulturetracker/web/licenses/libopenmpt-license.txt` | `ceabc562c8cfb3af0d51e94182947c23bde6c18274e2b21585bdde22d2031e9d` | the libopenmpt 0.8.9 dev.js archive |
 | `vulturetracker/web/licenses/license.minimp3.txt` | `6a1ee543e5282cd9061881edf462e6fdab181f328da71fc2c9a6950a80e94d01` | the libopenmpt 0.8.9 dev.js archive |
 | `vulturetracker/web/licenses/license.miniz.txt` | `e2c1aeb66eef9191d8c3feb164db2def2335a61d039bf04ed849f6b042433b30` | the libopenmpt 0.8.9 dev.js archive |
